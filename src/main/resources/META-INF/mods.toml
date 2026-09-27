@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="better_content_journal_ui"
+version="0.1.0"
+displayName="Better Content Journal UI"
+description='''Journal layouts and inventory actions for Better Content.'''
+[[dependencies.better_content_journal_ui]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.22,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.better_content_journal_ui]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.better_content_journal_ui]]
+modId="sophisticatedbackpacks"
+mandatory=true
+versionRange="[3.24,)"
+ordering="AFTER"
+side="BOTH"
