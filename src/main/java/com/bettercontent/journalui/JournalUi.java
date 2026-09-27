@@ -33,7 +33,6 @@ public class JournalUi {
             .decoder(b->new Action(b.readEnum(Kind.class),b.readEnum(Scope.class)))
             .consumerMainThread((a,c)->{c.get().enqueueWork(()->handle(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
         MinecraftForge.EVENT_BUS.register(this);
-        MinecraftForge.EVENT_BUS.register(JournalClient.class);
     }
     enum Kind { SORT, STACK, TRASH, RESTORE }
     enum Scope { INVENTORY, BACKPACK, BOTH }

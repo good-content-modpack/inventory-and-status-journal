@@ -26,9 +26,12 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen;
 import top.theillusivec4.curios.api.CuriosApi;
 import net.minecraftforge.fml.ModList;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.common.Mod;
 
 import java.util.Optional;
 
+@Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class JournalClient {
     private static final int INK=0xff30483e, MUTED=0xff776c55, PAPER=0xffd5cab1;
     private static final String[] ACTIONS={"STATS","DIET","MEND","STANCES","SCOPE","SORT","QUICK STACK","X","UNDO"};
