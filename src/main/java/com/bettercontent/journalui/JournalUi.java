@@ -20,6 +20,8 @@ import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
+import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.common.inventory.CurioSlot;
 import java.util.*;
 
 @Mod(JournalUi.ID)
@@ -32,11 +34,54 @@ public class JournalUi {
             .encoder((a,b)->{b.writeEnum(a.kind);b.writeEnum(a.scope);})
             .decoder(b->new Action(b.readEnum(Kind.class),b.readEnum(Scope.class)))
             .consumerMainThread((a,c)->{c.get().enqueueWork(()->handle(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
+        CHANNEL.messageBuilder(CurioClick.class,1,NetworkDirection.PLAY_TO_SERVER)
+            .encoder((a,b)->{b.writeUtf(a.type);b.writeVarInt(a.index);b.writeVarInt(a.button);})
+            .decoder(b->new CurioClick(b.readUtf(64),b.readVarInt(),b.readVarInt()))
+            .consumerMainThread((a,c)->{c.get().enqueueWork(()->handleCurioClick(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
         MinecraftForge.EVENT_BUS.register(this);
     }
     enum Kind { SORT, STACK, TRASH, RESTORE }
     enum Scope { INVENTORY, BACKPACK, BOTH }
     record Action(Kind kind,Scope scope) {}
+    record CurioClick(String type,int index,int button) {}
+    static void clickCurio(String type,int index,int button) { CHANNEL.sendToServer(new CurioClick(type,index,button)); }
+    static void handleCurioClick(ServerPlayer player,CurioClick click) {
+        if (player==null || !(player.containerMenu instanceof BackpackContainer backpack)
+            || !backpack.stillValid(player) || (click.button!=0&&click.button!=1)) return;
+        var context=backpack.getBackpackContext();
+        if (click.type.equals("back") && click.index==context.getBackpackSlotIndex()
+            && context.shouldLockBackpackSlot(player)) return;
+        CuriosApi.getCuriosInventory(player).ifPresent(handler -> handler.getStacksHandler(click.type).ifPresent(stacks -> {
+            if (click.index<0 || click.index>=stacks.getStacks().getSlots()) return;
+            CurioSlot slot=new CurioSlot(player,stacks.getStacks(),click.index,click.type,0,0,
+                stacks.getRenders(),stacks.canToggleRendering());
+            if (!slot.allowModification(player)) return;
+            ItemStack held=backpack.getCarried();
+            ItemStack present=slot.getItem();
+            if (held.isEmpty()) {
+                if (present.isEmpty()||!slot.mayPickup(player)) return;
+                int amount=click.button==0?present.getCount():(present.getCount()+1)/2;
+                ItemStack taken=present.copy();taken.setCount(amount);
+                ItemStack rest=present.copy();rest.shrink(amount);
+                slot.set(rest);backpack.setCarried(taken);
+            } else if (present.isEmpty()) {
+                if (!slot.mayPlace(held)) return;
+                int amount=click.button==0?Math.min(held.getCount(),slot.getMaxStackSize(held)):1;
+                ItemStack placed=held.copy();placed.setCount(amount);
+                slot.set(placed);ItemStack rest=held.copy();rest.shrink(amount);backpack.setCarried(rest);
+            } else if (ItemStack.isSameItemSameTags(held,present) && slot.mayPlace(held)) {
+                int space=Math.min(slot.getMaxStackSize(held),present.getMaxStackSize())-present.getCount();
+                int amount=Math.min(space,click.button==0?held.getCount():1);
+                if (amount<=0) return;
+                ItemStack merged=present.copy();merged.grow(amount);slot.set(merged);
+                ItemStack rest=held.copy();rest.shrink(amount);backpack.setCarried(rest);
+            } else if (click.button==0 && slot.mayPickup(player) && slot.mayPlace(held)
+                && held.getCount()<=slot.getMaxStackSize(held)) {
+                slot.set(held.copy());backpack.setCarried(present.copy());
+            }
+            backpack.broadcastChanges();
+        }));
+    }
     static void send(Kind kind, Scope scope) { CHANNEL.sendToServer(new Action(kind,scope)); }
     static void handle(ServerPlayer player, Action action) {
         if (player==null || !(player.containerMenu instanceof InventoryMenu || player.containerMenu instanceof BackpackContainer)

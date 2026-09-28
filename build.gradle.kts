@@ -1,4 +1,12 @@
-plugins { id("net.minecraftforge.gradle") version "6.0.54" }
+plugins {
+    id("net.minecraftforge.gradle") version "6.0.54"
+    id("org.spongepowered.mixin") version "0.7.38"
+}
+
+mixin {
+    add(sourceSets.main.get(), "better_content_journal_ui.refmap.json")
+    config("better_content_journal_ui.mixins.json")
+}
 
 group = "com.bettercontent"
 version = "0.1.0"
@@ -28,6 +36,7 @@ dependencies {
         ownedJar("downed-player-revival", "downed-player-revival-1.0.0.jar"),
         ownedJar("better-content-fixes", "better-content-fixes-0.1.9.jar"),
     ))
+    annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
 }
 
 tasks.named<Jar>("jar") { finalizedBy("reobfJar") }
