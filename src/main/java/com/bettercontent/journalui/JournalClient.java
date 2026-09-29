@@ -45,7 +45,6 @@ public final class JournalClient {
     static final int INK = 0xff254637, MUTED = 0xff58654b, PAPER = 0xffefe3c4;
     static final int RULE = 0xffa48657, FIELD = 0xfff9efd7, GREEN = 0xff405d49;
     private static JournalUi.Scope scope = JournalUi.Scope.INVENTORY;
-    private static int previousGuiScale = -1;
     private static long pendingSince;
     private static boolean pendingSent;
     private static boolean pendingSound;
@@ -58,9 +57,13 @@ public final class JournalClient {
     private static boolean backpack(Screen screen) { return screen instanceof BackpackScreen; }
     private record Layout(int x, int y, int width, int height, int emiX, int emiWidth) {
         static Layout forScreen(Screen screen) {
-            int width = Math.min(390, Math.max(332, screen.width * 34 / 100));
-            int emiWidth = Math.min(340, Math.max(260, screen.width * 28 / 100));
-            return new Layout(8, 8, width, screen.height - 16, screen.width - emiWidth - 8, emiWidth);
+            int centerWidth = 196;
+            int sideSpace = Math.max(0, (screen.width - centerWidth - 32) / 2);
+            int width = Math.min(390, Math.max(Math.min(332, sideSpace), screen.width * 34 / 100));
+            int emiWidth = Math.min(340, Math.max(Math.min(260, sideSpace), screen.width * 28 / 100));
+            width = Math.min(width, sideSpace);
+            emiWidth = Math.min(emiWidth, sideSpace);
+            return new Layout(4, 8, width, screen.height - 16, screen.width - emiWidth - 4, emiWidth);
         }
         int contentX() { return x + 12; }
         int innerWidth() { return width - 24; }
@@ -68,19 +71,6 @@ public final class JournalClient {
         int secondX() { return contentX() + columnWidth() + 10; }
     }
 
-    private static void enterScale(Minecraft mc) {
-        if (previousGuiScale >= 0) return;
-        int current = mc.options.guiScale().get();
-        int fit = Math.max(1, Math.min(mc.getWindow().getWidth() / 960, mc.getWindow().getHeight() / 540));
-        previousGuiScale = current;
-        if (current > fit) { mc.options.guiScale().set(fit); mc.resizeDisplay(); }
-    }
-    private static void leaveScale(Minecraft mc) {
-        if (previousGuiScale < 0) return;
-        int old = previousGuiScale;
-        previousGuiScale = -1;
-        if (mc.options.guiScale().get() != old) { mc.options.guiScale().set(old); mc.resizeDisplay(); }
-    }
     private static boolean equippedBackpack(Minecraft mc) {
         if (mc.player == null) return false;
         return CuriosApi.getCuriosInventory(mc.player)
@@ -94,7 +84,6 @@ public final class JournalClient {
         var mc = Minecraft.getInstance();
         Screen next = event.getNewScreen();
         if (next instanceof InventoryScreen && !(next instanceof JournalInventoryScreen) && mc.player != null) {
-            enterScale(mc);
             pendingSound = true;
             if (equippedBackpack(mc)) {
                 pendingSince = System.currentTimeMillis();
@@ -102,7 +91,6 @@ public final class JournalClient {
                 event.setNewScreen(new JournalOpeningScreen());
             } else event.setNewScreen(new JournalInventoryScreen(mc.player));
         } else if (backpack(next)) {
-            enterScale(mc);
             pendingSince = 0;
             pendingSent = false;
             pendingSound = event.getCurrentScreen() == null || event.getCurrentScreen() instanceof JournalOpeningScreen;
@@ -125,7 +113,6 @@ public final class JournalClient {
         } else if (!owned(mc.screen)) {
             pendingSince = 0;
             pendingSent = false;
-            leaveScale(mc);
         }
     }
 
