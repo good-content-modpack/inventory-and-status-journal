@@ -29,7 +29,6 @@ dependencies {
     compileOnly(fg.deobf("curse.maven:sophisticated-backpacks-422301:7916619"))
     compileOnly(fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
-    compileOnly(fg.deobf("curse.maven:configurable-ui-custom-inventory-layout-with-web-1661049:8791026"))
     compileOnly(files(
         ownedJar("rpg-stats", "rpg-stats-1.0.1.jar"),
         ownedJar("systemic-salience", "systemic-salience-0.1.1.jar"),

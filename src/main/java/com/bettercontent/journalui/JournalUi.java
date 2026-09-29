@@ -9,6 +9,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraftforge.common.MinecraftForge;
@@ -38,49 +39,85 @@ public class JournalUi {
             .encoder((a,b)->{b.writeUtf(a.type);b.writeVarInt(a.index);b.writeVarInt(a.button);})
             .decoder(b->new CurioClick(b.readUtf(64),b.readVarInt(),b.readVarInt()))
             .consumerMainThread((a,c)->{c.get().enqueueWork(()->handleCurioClick(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
+        CHANNEL.messageBuilder(EquipmentClick.class,2,NetworkDirection.PLAY_TO_SERVER)
+            .encoder((a,b)->{b.writeVarInt(a.row);b.writeVarInt(a.button);})
+            .decoder(b->new EquipmentClick(b.readVarInt(),b.readVarInt()))
+            .consumerMainThread((a,c)->{c.get().enqueueWork(()->handleEquipmentClick(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
         MinecraftForge.EVENT_BUS.register(this);
     }
     enum Kind { SORT, STACK, TRASH, RESTORE }
     enum Scope { INVENTORY, BACKPACK, BOTH }
     record Action(Kind kind,Scope scope) {}
     record CurioClick(String type,int index,int button) {}
+    record EquipmentClick(int row,int button) {}
     static void clickCurio(String type,int index,int button) { CHANNEL.sendToServer(new CurioClick(type,index,button)); }
+    static void clickEquipment(int row,int button) { CHANNEL.sendToServer(new EquipmentClick(row,button)); }
     static void handleCurioClick(ServerPlayer player,CurioClick click) {
-        if (player==null || !(player.containerMenu instanceof BackpackContainer backpack)
-            || !backpack.stillValid(player) || (click.button!=0&&click.button!=1)) return;
-        var context=backpack.getBackpackContext();
-        if (click.type.equals("back") && click.index==context.getBackpackSlotIndex()
-            && context.shouldLockBackpackSlot(player)) return;
+        if (player==null || !(player.containerMenu instanceof InventoryMenu || player.containerMenu instanceof BackpackContainer)
+            || !player.containerMenu.stillValid(player) || (click.button!=0&&click.button!=1)) return;
+        AbstractContainerMenu menu=player.containerMenu;
+        if (menu instanceof BackpackContainer backpack) {
+            var context=backpack.getBackpackContext();
+            if (click.type.equals("back") && click.index==context.getBackpackSlotIndex()
+                && context.shouldLockBackpackSlot(player)) return;
+        }
         CuriosApi.getCuriosInventory(player).ifPresent(handler -> handler.getStacksHandler(click.type).ifPresent(stacks -> {
             if (click.index<0 || click.index>=stacks.getStacks().getSlots()) return;
             CurioSlot slot=new CurioSlot(player,stacks.getStacks(),click.index,click.type,0,0,
                 stacks.getRenders(),stacks.canToggleRendering());
             if (!slot.allowModification(player)) return;
-            ItemStack held=backpack.getCarried();
+            ItemStack held=menu.getCarried();
             ItemStack present=slot.getItem();
             if (held.isEmpty()) {
                 if (present.isEmpty()||!slot.mayPickup(player)) return;
                 int amount=click.button==0?present.getCount():(present.getCount()+1)/2;
                 ItemStack taken=present.copy();taken.setCount(amount);
                 ItemStack rest=present.copy();rest.shrink(amount);
-                slot.set(rest);backpack.setCarried(taken);
+                slot.set(rest);menu.setCarried(taken);
             } else if (present.isEmpty()) {
                 if (!slot.mayPlace(held)) return;
                 int amount=click.button==0?Math.min(held.getCount(),slot.getMaxStackSize(held)):1;
                 ItemStack placed=held.copy();placed.setCount(amount);
-                slot.set(placed);ItemStack rest=held.copy();rest.shrink(amount);backpack.setCarried(rest);
+                slot.set(placed);ItemStack rest=held.copy();rest.shrink(amount);menu.setCarried(rest);
             } else if (ItemStack.isSameItemSameTags(held,present) && slot.mayPlace(held)) {
                 int space=Math.min(slot.getMaxStackSize(held),present.getMaxStackSize())-present.getCount();
                 int amount=Math.min(space,click.button==0?held.getCount():1);
                 if (amount<=0) return;
                 ItemStack merged=present.copy();merged.grow(amount);slot.set(merged);
-                ItemStack rest=held.copy();rest.shrink(amount);backpack.setCarried(rest);
+                ItemStack rest=held.copy();rest.shrink(amount);menu.setCarried(rest);
             } else if (click.button==0 && slot.mayPickup(player) && slot.mayPlace(held)
                 && held.getCount()<=slot.getMaxStackSize(held)) {
-                slot.set(held.copy());backpack.setCarried(present.copy());
+                slot.set(held.copy());menu.setCarried(present.copy());
             }
-            backpack.broadcastChanges();
+            menu.broadcastChanges();
         }));
+    }
+    static void handleEquipmentClick(ServerPlayer player, EquipmentClick click) {
+        if (player==null || !(player.containerMenu instanceof InventoryMenu || player.containerMenu instanceof BackpackContainer)
+            || !player.containerMenu.stillValid(player) || click.row<0 || click.row>4
+            || (click.button!=0 && click.button!=1)) return;
+        EquipmentSlot equipment=new EquipmentSlot[]{EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET,EquipmentSlot.OFFHAND}[click.row];
+        int index=click.row==4?40:39-click.row;
+        AbstractContainerMenu menu=player.containerMenu;
+        ItemStack present=player.getInventory().getItem(index);
+        ItemStack held=menu.getCarried();
+        if (held.isEmpty()) {
+            if (present.isEmpty()) return;
+            int amount=click.button==0?present.getCount():(present.getCount()+1)/2;
+            ItemStack taken=present.copy();taken.setCount(amount);
+            ItemStack remainder=present.copy();remainder.shrink(amount);
+            player.getInventory().setItem(index,remainder);menu.setCarried(taken);
+        } else if (present.isEmpty()) {
+            if (!held.canEquip(equipment,player)) return;
+            int amount=equipment==EquipmentSlot.OFFHAND && click.button==0?held.getCount():1;
+            ItemStack placed=held.copy();placed.setCount(amount);
+            ItemStack remainder=held.copy();remainder.shrink(amount);
+            player.getInventory().setItem(index,placed);menu.setCarried(remainder);
+        } else if (click.button==0 && held.canEquip(equipment,player)
+            && (equipment==EquipmentSlot.OFFHAND || held.getCount()==1)) {
+            player.getInventory().setItem(index,held.copy());menu.setCarried(present.copy());
+        } else return;
+        player.getInventory().setChanged();menu.broadcastChanges();
     }
     static void send(Kind kind, Scope scope) { CHANNEL.sendToServer(new Action(kind,scope)); }
     static void handle(ServerPlayer player, Action action) {

@@ -4,6 +4,6 @@
   "package": "com.bettercontent.journalui.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "better_content_journal_ui.refmap.json",
-  "client": ["JournalWorldBackgroundMixin"],
+  "client": [],
   "injectors": {"defaultRequire": 1}
 }
