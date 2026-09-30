@@ -1,4 +1,4 @@
-package com.bettercontent.journalui;
+package com.bettercontent.betterjournalinventory;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -27,7 +27,7 @@ import java.util.*;
 
 @Mod(JournalUi.ID)
 public class JournalUi {
-    static final String ID = "better_content_journal_ui";
+    static final String ID = "better_journal_inventory";
     static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID,"actions"),()->"1","1"::equals,"1"::equals);
     static final Map<UUID, ItemStack> TRASH = new HashMap<>();
     public JournalUi() {

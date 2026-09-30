@@ -2,31 +2,31 @@ modLoader="javafml"
 loaderVersion="[47,)"
 license="MIT"
 [[mods]]
-modId="better_content_journal_ui"
+modId="better_journal_inventory"
 version="0.1.0"
-displayName="Better Content Journal UI"
+displayName="Better Journal Inventory"
 description='''Journal layouts and inventory actions for Better Content.'''
 [[mixins]]
-config="better_content_journal_ui.mixins.json"
-[[dependencies.better_content_journal_ui]]
+config="better_journal_inventory.mixins.json"
+[[dependencies.better_journal_inventory]]
 modId="forge"
 mandatory=true
 versionRange="[47.4.22,)"
 ordering="NONE"
 side="BOTH"
-[[dependencies.better_content_journal_ui]]
+[[dependencies.better_journal_inventory]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.20.1,1.21)"
 ordering="NONE"
 side="BOTH"
-[[dependencies.better_content_journal_ui]]
+[[dependencies.better_journal_inventory]]
 modId="sophisticatedbackpacks"
 mandatory=true
 versionRange="[3.24,)"
 ordering="AFTER"
 side="BOTH"
-[[dependencies.better_content_journal_ui]]
+[[dependencies.better_journal_inventory]]
 modId="curios"
 mandatory=true
 versionRange="[5.12,)"

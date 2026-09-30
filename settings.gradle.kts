@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "better-content-journal-ui"
+rootProject.name = "better-journal-inventory"

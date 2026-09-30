@@ -1,6 +1,6 @@
-package com.bettercontent.journalui;
+package com.bettercontent.betterjournalinventory;
 
-import com.bettercontent.journalui.mixin.SlotPositionAccessor;
+import com.bettercontent.betterjournalinventory.mixin.SlotPositionAccessor;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -32,8 +32,8 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
             else if (i >= 5 && i <= 8) { x = 137; y = 176 + (i - 5) * 20; }
             else if (i >= 36 && i <= 44) { x = 8 + (i - 36) * 20; y = imageHeight - 68; }
             else if (i == 45) { x = 193; y = imageHeight - 68; }
-            ((SlotPositionAccessor) slot).journalui$setX(x);
-            ((SlotPositionAccessor) slot).journalui$setY(y);
+            ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
+            ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
     }
 

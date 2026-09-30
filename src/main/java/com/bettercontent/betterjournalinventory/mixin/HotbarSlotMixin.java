@@ -1,4 +1,4 @@
-package com.bettercontent.journalui.mixin;
+package com.bettercontent.betterjournalinventory.mixin;
 
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -15,22 +15,22 @@ public abstract class HotbarSlotMixin {
     @Shadow public net.minecraft.world.Container container;
     @Shadow public int index;
 
-    private boolean journalui$storageSlot() {
+    private boolean betterjournalinventory$storageSlot() {
         return container instanceof Inventory && index >= 9 && index < 36;
     }
 
     @Inject(method = "mayPlace", at = @At("HEAD"), cancellable = true)
-    private void journalui$blockPlacement(ItemStack stack, CallbackInfoReturnable<Boolean> result) {
-        if (journalui$storageSlot()) result.setReturnValue(false);
+    private void betterjournalinventory$blockPlacement(ItemStack stack, CallbackInfoReturnable<Boolean> result) {
+        if (betterjournalinventory$storageSlot()) result.setReturnValue(false);
     }
 
     @Inject(method = "mayPickup", at = @At("HEAD"), cancellable = true)
-    private void journalui$blockPickup(Player player, CallbackInfoReturnable<Boolean> result) {
-        if (journalui$storageSlot()) result.setReturnValue(false);
+    private void betterjournalinventory$blockPickup(Player player, CallbackInfoReturnable<Boolean> result) {
+        if (betterjournalinventory$storageSlot()) result.setReturnValue(false);
     }
 
     @Inject(method = "isActive", at = @At("HEAD"), cancellable = true)
-    private void journalui$hideStorage(CallbackInfoReturnable<Boolean> result) {
-        if (journalui$storageSlot()) result.setReturnValue(false);
+    private void betterjournalinventory$hideStorage(CallbackInfoReturnable<Boolean> result) {
+        if (betterjournalinventory$storageSlot()) result.setReturnValue(false);
     }
 }

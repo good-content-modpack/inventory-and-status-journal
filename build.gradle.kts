@@ -4,13 +4,13 @@ plugins {
 }
 
 mixin {
-    add(sourceSets.main.get(), "better_content_journal_ui.refmap.json")
-    config("better_content_journal_ui.mixins.json")
+    add(sourceSets.main.get(), "better_journal_inventory.refmap.json")
+    config("better_journal_inventory.mixins.json")
 }
 
 group = "com.bettercontent"
 version = "0.1.0"
-base { archivesName.set("better-content-journal-ui") }
+base { archivesName.set("better-journal-inventory") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
 
 minecraft { mappings("official", "1.20.1") }
@@ -30,10 +30,10 @@ dependencies {
     compileOnly(fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
     compileOnly(files(
-        ownedJar("rpg-stats", "rpg-stats-1.0.1.jar"),
-        ownedJar("systemic-salience", "systemic-salience-0.1.1.jar"),
-        ownedJar("downed-player-revival", "downed-player-revival-1.0.0.jar"),
-        ownedJar("better-content-fixes", "better-content-fixes-0.1.9.jar"),
+        ownedJar("better-rpg-progression", "better-rpg-progression-1.0.1.jar"),
+        ownedJar("better-survival-physiology", "better-survival-physiology-0.1.1.jar"),
+        ownedJar("better-deaths-door", "better-deaths-door-1.0.0.jar"),
+        ownedJar("better-compat-fixes", "better-compat-fixes-0.1.9.jar"),
     ))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
 }
@@ -43,7 +43,7 @@ val stageRuntimeJar by tasks.registering(Copy::class) {
     dependsOn(tasks.named("reobfJar"))
     from(layout.buildDirectory.file("reobfJar/output.jar"))
     into(layout.buildDirectory.dir("libs"))
-    rename { "better-content-journal-ui-0.1.0.jar" }
+    rename { "better-journal-inventory-0.1.0.jar" }
 }
 tasks.register("verifyFast") { dependsOn(tasks.named("compileJava"), tasks.named("processResources")) }
 tasks.register("verifyFull") { dependsOn(tasks.named("verifyFast"), tasks.named("reobfJar")) }

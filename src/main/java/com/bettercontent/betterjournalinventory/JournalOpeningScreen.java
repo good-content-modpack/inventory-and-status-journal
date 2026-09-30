@@ -1,4 +1,4 @@
-package com.bettercontent.journalui;
+package com.bettercontent.betterjournalinventory;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
