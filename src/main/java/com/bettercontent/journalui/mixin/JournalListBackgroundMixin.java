@@ -10,11 +10,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class JournalListBackgroundMixin {
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V", ordinal = 0))
     private void journalui$readableListBody(GuiGraphics graphics, float red, float green, float blue, float alpha) {
-        graphics.setColor(0.30f, 0.30f, 0.30f, alpha);
+        graphics.setColor(0.65f, 0.65f, 0.65f, alpha);
     }
 
     @Redirect(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V", ordinal = 2))
     private void journalui$readableListBands(GuiGraphics graphics, float red, float green, float blue, float alpha) {
-        graphics.setColor(0.50f, 0.50f, 0.50f, alpha);
+        graphics.setColor(0.75f, 0.75f, 0.75f, alpha);
     }
 }
