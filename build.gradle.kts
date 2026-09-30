@@ -29,6 +29,8 @@ dependencies {
     compileOnly(fg.deobf("curse.maven:sophisticated-backpacks-422301:7916619"))
     compileOnly(fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
+    compileOnly(fg.deobf("curse.maven:emi-580555:8081375"))
+    compileOnly(fg.deobf("curse.maven:fancymenu-367706:7256735"))
     compileOnly(files(
         ownedJar("better-rpg-progression", "better-rpg-progression-1.0.1.jar"),
         ownedJar("better-survival-physiology", "better-survival-physiology-0.1.1.jar"),

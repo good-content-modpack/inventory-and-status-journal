@@ -22,16 +22,21 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
 
     @Override
     protected void init() {
-        imageHeight = height - 16;
+        imageHeight = JournalClient.panelHeight(this);
         super.init();
+        topPos = JournalClient.panelTop(this);
+        int craftY = JournalClient.craftY(imageHeight);
+        int hotbarY = JournalClient.hotbarY(imageHeight);
         for (int i = 0; i < menu.slots.size(); i++) {
             Slot slot = menu.slots.get(i);
             int x = -2000, y = -2000;
-            if (i == 0) { x = 72; y = 195; }
-            else if (i >= 1 && i <= 4) { x = 20 + ((i - 1) % 2) * 20; y = 185 + ((i - 1) / 2) * 20; }
-            else if (i >= 5 && i <= 8) { x = 137; y = 176 + (i - 5) * 20; }
-            else if (i >= 36 && i <= 44) { x = 8 + (i - 36) * 20; y = imageHeight - 68; }
-            else if (i == 45) { x = 193; y = imageHeight - 68; }
+            if (JournalClient.showInventory(this)) {
+                if (i == 0) { x = 72; y = craftY + 10; }
+                else if (i >= 1 && i <= 4) { x = 20 + ((i - 1) % 2) * 20; y = craftY + ((i - 1) / 2) * 20; }
+                else if (i >= 5 && i <= 8) { x = 137; y = craftY - 9 + (i - 5) * 20; }
+                else if (i >= 36 && i <= 44) { x = 8 + (i - 36) * 20; y = hotbarY; }
+                else if (i == 45) { x = 193; y = hotbarY; }
+            }
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
             ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
@@ -39,17 +44,22 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;
         int x = leftPos, y = topPos;
+        int craftY = JournalClient.craftY(imageHeight);
+        int hotbarY = JournalClient.hotbarY(imageHeight);
         graphics.fill(x, y, x + imageWidth, y + imageHeight, PAPER);
         graphics.fill(x, y, x + imageWidth, y + 2, BORDER);
         graphics.fill(x, y + imageHeight - 2, x + imageWidth, y + imageHeight, BORDER);
         graphics.fill(x, y, x + 2, y + imageHeight, BORDER);
         graphics.fill(x + imageWidth - 2, y, x + imageWidth, y + imageHeight, BORDER);
         graphics.fill(x + 12, y + 20, x + imageWidth - 12, y + 21, BORDER);
-        graphics.fill(x + 12, y + 158, x + imageWidth - 12, y + 159, BORDER);
-        graphics.fill(x + 12, y + imageHeight - 91, x + imageWidth - 12, y + imageHeight - 90, BORDER);
-        if (minecraft != null && minecraft.player != null)
-            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + imageWidth / 2, y + 150, 53,
+        if (JournalClient.showTools(this)) return;
+        graphics.fill(x + 12, y + craftY - 27, x + imageWidth - 12, y + craftY - 26, BORDER);
+        graphics.fill(x + 12, y + hotbarY - 23, x + imageWidth - 12, y + hotbarY - 22, BORDER);
+        if (imageHeight >= 260 && minecraft != null && minecraft.player != null)
+            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + imageWidth / 2, y + craftY - 35,
+                imageHeight < 400 ? 29 : Math.max(22, Math.min(53, (craftY - 35) / 2)),
                 x + imageWidth / 2 - mouseX, y + 72 - mouseY, minecraft.player);
         for (int i = 0; i < menu.slots.size(); i++) {
             if (i >= 9 && i <= 35) continue;
@@ -62,16 +72,29 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;
         graphics.drawString(font, "INVENTORY / EQUIPMENT", 12, 8, INK, false);
-        graphics.drawString(font, "CRAFT", 18, 167, INK, false);
-        graphics.drawString(font, "ARMOR", 135, 166, INK, false);
-        graphics.drawString(font, "HOTBAR", 8, imageHeight - 82, INK, false);
+        if (JournalClient.showTools(this)) return;
+        graphics.drawString(font, "CRAFT", 18, JournalClient.craftY(imageHeight) - 18, INK, false);
+        graphics.drawString(font, "ARMOR", 135, JournalClient.craftY(imageHeight) - 19, INK, false);
+        graphics.drawString(font, "HOTBAR", 8, JournalClient.hotbarY(imageHeight) - 14, INK, false);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        // Some screen overlays render after the menu slots. Keep the real result
+        // stack visible on top while retaining InventoryMenu's normal click logic.
+        if (JournalClient.showInventory(this) && menu.getSlot(0).hasItem()) {
+            var result = menu.getSlot(0);
+            graphics.renderItem(result.getItem(), leftPos + result.x, topPos + result.y);
+        }
         renderTooltip(graphics, mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        return JournalClient.scrollNutrition(this, mouseX, mouseY, delta) || super.mouseScrolled(mouseX, mouseY, delta);
     }
 }
