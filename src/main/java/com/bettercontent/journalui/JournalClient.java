@@ -7,6 +7,7 @@ import com.bettercontent.downedplayerrevival.network.BodyView;
 import com.bettercontent.rpgstats.client.cache.ClientCache;
 import com.bettercontent.rpgstats.client.cache.ClientStatDef;
 import com.bettercontent.rpgstats.client.ui.StatsScreen;
+import com.bettercontent.rpgstats.client.ui.AutoAllocationScreen;
 import com.bettercontent.rpgstats.common.network.Network;
 import com.bettercontent.rpgstats.common.network.packets.C2SApplyStats;
 import com.bettercontent.systemicsalience.client.ClientMetabolicState;
@@ -55,15 +56,14 @@ public final class JournalClient {
     }
     static boolean owned(Screen screen) { return screen instanceof JournalInventoryScreen || screen instanceof BackpackScreen || screen instanceof JournalOpeningScreen; }
     private static boolean backpack(Screen screen) { return screen instanceof BackpackScreen; }
-    private record Layout(int x, int y, int width, int height, int emiX, int emiWidth) {
+    private record Layout(int x, int y, int width, int height, int centerX, int centerWidth, int emiX, int emiWidth) {
         static Layout forScreen(Screen screen) {
-            int centerWidth = 196;
-            int sideSpace = Math.max(0, (screen.width - centerWidth - 32) / 2);
-            int width = Math.min(390, Math.max(Math.min(332, sideSpace), screen.width * 34 / 100));
-            int emiWidth = Math.min(340, Math.max(Math.min(260, sideSpace), screen.width * 28 / 100));
-            width = Math.min(width, sideSpace);
-            emiWidth = Math.min(emiWidth, sideSpace);
-            return new Layout(4, 8, width, screen.height - 16, screen.width - emiWidth - 4, emiWidth);
+            int centerWidth = 218;
+            int gap = 8;
+            int sideWidth = Math.max(94, (screen.width - centerWidth - 2 * gap - 8) / 2);
+            int centerX = (screen.width - centerWidth) / 2;
+            return new Layout(4, 8, sideWidth, screen.height - 8, centerX, centerWidth,
+                centerX + centerWidth + gap, sideWidth);
         }
         int contentX() { return x + 12; }
         int innerWidth() { return width - 24; }
@@ -85,11 +85,7 @@ public final class JournalClient {
         Screen next = event.getNewScreen();
         if (next instanceof InventoryScreen && !(next instanceof JournalInventoryScreen) && mc.player != null) {
             pendingSound = true;
-            if (equippedBackpack(mc)) {
-                pendingSince = System.currentTimeMillis();
-                pendingSent = false;
-                event.setNewScreen(new JournalOpeningScreen());
-            } else event.setNewScreen(new JournalInventoryScreen(mc.player));
+            event.setNewScreen(new JournalInventoryScreen(mc.player));
         } else if (backpack(next)) {
             pendingSince = 0;
             pendingSent = false;
@@ -134,9 +130,9 @@ public final class JournalClient {
         Layout l = Layout.forScreen(screen);
         panel(g, l.x(), l.y(), l.width(), l.height());
         panel(g, l.emiX(), l.y(), l.emiWidth(), l.height());
+        g.fill(l.emiX() + 12, l.y() + 29, l.emiX() + l.emiWidth() - 12, l.y() + 53, GREEN);
         renderJournal(g, mc, l, backpack(screen));
-        g.drawString(mc.font, "INDEX / EMI", l.emiX() + 12, l.y() + 11, INK, false);
-        for (Action action : actions(l, backpack(screen))) drawAction(g, mc, action);
+        g.drawString(mc.font, "INDEX / EMI", l.emiX() + 10, l.y() + 9, INK, false);
     }
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event) {
         Screen screen = event.getScreen();
@@ -144,7 +140,12 @@ public final class JournalClient {
         var mc = Minecraft.getInstance();
         var g = event.getGuiGraphics();
         Layout l = Layout.forScreen(screen);
-        renderCurioTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
+        if (!backpack(screen)) {
+            g.drawString(mc.font, "CURIOS", l.centerX() + 12, l.y() + 262, INK, false);
+            renderCurios(g, mc, l);
+            for (Action action : actions(l, false)) drawAction(g, mc, action);
+            renderCurioTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
+        }
     }
     private static void panel(GuiGraphics g, int x, int y, int width, int height) {
         g.fill(x, y, x + width, y + height, PAPER);
@@ -155,28 +156,19 @@ public final class JournalClient {
     }
     private static void divider(GuiGraphics g, Layout l, int y) { g.fill(l.contentX(), y, l.x() + l.width() - 12, y + 1, RULE); }
     private static void renderJournal(GuiGraphics g, Minecraft mc, Layout l, boolean hasBag) {
-        int x = l.contentX(), second = l.secondX(), half = l.columnWidth();
-        g.drawString(mc.font, "JOURNAL / EQUIPMENT", x, 19, INK, false);
-        g.drawString(mc.font, hasBag ? "BACKPACK OPEN" : "PLAYER INVENTORY", l.x() + l.width() - 111, 19, MUTED, false);
-        divider(g, l, 32);
-        g.drawString(mc.font, "LIFE ATTRIBUTES", x, 40, INK, false);
+        int x = l.contentX();
+        g.drawString(mc.font, "RECORD", x, l.y() + 9, INK, false);
+        divider(g, l, l.y() + 25);
+        g.drawString(mc.font, "RPG STATS", x, l.y() + 34, INK, false);
         var stats = ClientCache.INSTANCE.getStats();
-        g.drawString(mc.font, "Unspent " + stats.getUnspent() + "  ·  Peak " + stats.getLifePeak(), second, 40, MUTED, false);
+        g.drawString(mc.font, "Unspent " + stats.getUnspent() + "  ·  Peak " + stats.getLifePeak(), x, l.y() + 49, MUTED, false);
         renderStats(g, mc, l);
-        divider(g, l, 128);
-        g.drawString(mc.font, "ARMOR / OFFHAND", x, 137, INK, false);
-        g.drawString(mc.font, "BODY RECORD", second, 137, INK, false);
-        renderEquipment(g, mc, x, half);
-        renderBody(g, mc, second, 153, half);
-        divider(g, l, 237);
-        g.drawString(mc.font, "NUTRITION / DIET", x, 246, INK, false);
+        divider(g, l, l.y() + 152);
+        g.drawString(mc.font, "HEALTH", x, l.y() + 161, INK, false);
+        renderBody(g, mc, x, l.y() + 177, l.innerWidth());
+        divider(g, l, l.y() + 236);
+        g.drawString(mc.font, "NUTRITION", x, l.y() + 245, INK, false);
         renderNutrition(g, mc, l);
-        divider(g, l, 336);
-        g.drawString(mc.font, "CURIOS", x, 344, INK, false);
-        renderCurios(g, mc, l);
-        int actionsTop = l.y() + l.height() - 144;
-        divider(g, l, actionsTop - 8);
-        g.drawString(mc.font, "ACTIONS", x, actionsTop - 4, INK, false);
     }
     private static void renderStats(GuiGraphics g, Minecraft mc, Layout l) {
         var stats = ClientCache.INSTANCE.getStats();
@@ -184,17 +176,16 @@ public final class JournalClient {
         for (int i = 0; i < Math.min(8, defs.size()); i++) {
             var def = defs.get(i);
             int col = i % 2, row = i / 2;
-            int x = col == 0 ? l.contentX() : l.secondX(), y = 56 + row * 17;
+            int x = l.contentX() + col * (l.columnWidth() + 10), y = l.y() + 65 + row * 15;
             String name = Component.translatable(def.getNameKey()).getString();
             int points = stats.getAllocations().getOrDefault(def.getId(), 0);
-            g.drawString(mc.font, mc.font.plainSubstrByWidth(name, l.columnWidth() - 38), x, y, MUTED, false);
-            g.drawString(mc.font, Integer.toString(points), x + l.columnWidth() - 31, y, INK, false);
-            if (stats.getUnspent() > 0 && (def.getMaxPoints() < 0 || points < def.getMaxPoints())) {
-                g.fill(x + l.columnWidth() - 17, y - 2, x + l.columnWidth() - 2, y + 11, GREEN);
-                g.drawCenteredString(mc.font, "+", x + l.columnWidth() - 9, y, FIELD);
-            }
+            int color = 0xff805d3f + (i % 4) * 0x000b1204;
+            g.fill(x, y - 2, x + 14, y + 12, FIELD);
+            g.fill(x, y - 2, x + 14, y - 1, RULE);
+            g.drawCenteredString(mc.font, name.substring(0, 1).toUpperCase(), x + 7, y, color);
+            g.drawString(mc.font, Integer.toString(points), x + 18, y, INK, false);
         }
-        if (defs.isEmpty()) g.drawString(mc.font, "Stats syncing...", l.contentX(), 57, MUTED, false);
+        if (defs.isEmpty()) g.drawString(mc.font, "Stats syncing...", l.contentX(), l.y() + 66, MUTED, false);
     }
     private static void renderEquipment(GuiGraphics g, Minecraft mc, int x, int width) {
         if (mc.player == null) return;
@@ -213,22 +204,18 @@ public final class JournalClient {
         Optional<BodyView> current = ClientRevivalState.get(mc.player.getUUID());
         if (current.isEmpty()) { g.drawString(mc.font, "Body syncing...", x, y, MUTED, false); return; }
         BodyView body = current.get();
-        for (int i = 0; i < Math.min(6, body.regions().size()); i++) {
-            var region = body.regions().get(i);
-            int cx = x + (i % 2) * ((width - 5) / 2), cy = y + (i / 2) * 19;
-            g.fill(cx, cy, cx + 8, cy + 8, region.total() > 0 ? 0xffa44f46 : GREEN);
-            g.drawString(mc.font, mc.font.plainSubstrByWidth(BodyView.label(region.region()) + " " + region.total(), (width - 5) / 2 - 13), cx + 11, cy, INK, false);
-        }
-        g.fill(x, y + 61, x + width, y + 76, GREEN);
-        MendUi.progress(g, mc.font, body, x + 4, y + 64, width - 8);
+        int maims = body.regions().stream().mapToInt(BodyView.RegionView::total).sum();
+        g.drawString(mc.font, maims + (maims == 1 ? " maim" : " maims"), x, y, maims > 0 ? 0xff9a4b42 : INK, false);
+        String estimate = maims == 0 ? "No mend needed" : "Mend ~" + Math.round(body.treatmentSeconds() * maims) + "s";
+        g.drawString(mc.font, estimate, x, y + 14, MUTED, false);
     }
     private static void renderNutrition(GuiGraphics g, Minecraft mc, Layout l) {
-        if (!ClientMetabolicState.isReady()) { g.drawString(mc.font, "Diet syncing...", l.contentX(), 265, MUTED, false); return; }
+        if (!ClientMetabolicState.isReady()) { g.drawString(mc.font, "Diet syncing...", l.contentX(), l.y() + 262, MUTED, false); return; }
         var state = ClientMetabolicState.snapshot();
         var aspects = AspectIdentity.values();
         for (int i = 0; i < aspects.length; i++) {
             var aspect = aspects[i];
-            int x = i % 2 == 0 ? l.contentX() : l.secondX(), y = 263 + (i / 2) * 17;
+            int x = i % 2 == 0 ? l.contentX() : l.secondX(), y = l.y() + 264 + (i / 2) * 17;
             float value = DietBenefits.value(state, aspect);
             String name = aspect.representative.equals("sugar") ? "Sugar" : Character.toUpperCase(aspect.representative.charAt(0)) + aspect.representative.substring(1);
             g.drawString(mc.font, name, x, y, INK, false);
@@ -255,13 +242,13 @@ public final class JournalClient {
     }
     private static void renderCurios(GuiGraphics g, Minecraft mc, Layout l) {
         List<CurioCell> cells = curioCells(mc);
-        int columns = Math.max(8, Math.min(16, l.innerWidth() / 19));
+        int columns = 10;
         int rows = Math.max(1, (cells.size() + columns - 1) / columns);
-        int gap = Math.max(1, Math.min(4, (l.innerWidth() - columns * 16) / Math.max(1, columns - 1)));
-        int rowHeight = Math.max(16, Math.min(19, 70 / rows));
+        int gap = 3;
+        int rowHeight = Math.max(16, Math.min(19, 80 / rows));
         for (CurioCell cell : cells) {
-            int x = l.contentX() + (cell.order() % columns) * (16 + gap), y = 359 + (cell.order() / columns) * rowHeight;
-            if (y + 16 > l.y() + l.height() - 123) break;
+            int x = l.centerX() + 12 + (cell.order() % columns) * (16 + gap), y = l.y() + 278 + (cell.order() / columns) * rowHeight;
+            if (y + 16 > l.y() + l.height() - 106) break;
             g.fill(x, y, x + 16, y + 16, FIELD);
             g.fill(x, y, x + 16, y + 1, RULE);
             if (cell.stack().isEmpty()) g.drawCenteredString(mc.font, cell.type().substring(0, 1).toUpperCase(), x + 8, y + 4, MUTED);
@@ -278,28 +265,31 @@ public final class JournalClient {
     }
     private static int curioIndex(Layout l, double mx, double my, Minecraft mc) {
         List<CurioCell> cells = curioCells(mc);
-        int columns = Math.max(8, Math.min(16, l.innerWidth() / 19));
+        int columns = 10;
         int rows = Math.max(1, (cells.size() + columns - 1) / columns);
-        int gap = Math.max(1, Math.min(4, (l.innerWidth() - columns * 16) / Math.max(1, columns - 1)));
-        int rowHeight = Math.max(16, Math.min(19, 70 / rows));
+        int gap = 3;
+        int rowHeight = Math.max(16, Math.min(19, 80 / rows));
         for (int i = 0; i < cells.size(); i++) {
-            int x = l.contentX() + (i % columns) * (16 + gap), y = 359 + (i / columns) * rowHeight;
+            int x = l.centerX() + 12 + (i % columns) * (16 + gap), y = l.y() + 278 + (i / columns) * rowHeight;
             if (mx >= x && mx < x + 16 && my >= y && my < y + 16) return i;
         }
         return -1;
     }
     private static List<Action> actions(Layout l, boolean hasBag) {
-        int x = l.contentX(), y = l.y() + l.height() - 139;
+        int x = l.centerX() + 8, y = l.y() + l.height() - 140;
         List<Action> actions = new ArrayList<>();
-        actions.add(new Action("DETAILS", x, y, 72, 18, () -> Minecraft.getInstance().setScreen(new StatsScreen())));
-        actions.add(new Action("STANCES", x + 77, y, 72, 18, () -> { if (ModList.get().isLoaded("epicfight")) Minecraft.getInstance().setScreen(new StyleScreen()); }));
-        actions.add(new Action("MEND", x + 154, y, 72, 18, JournalClient::mend));
-        actions.add(new Action("SCOPE " + (hasBag ? scopeName() : "INV"), x + 231, y, 85, 18, () -> { if (hasBag) cycleScope(); }));
-        y += 23;
-        actions.add(new Action("SORT", x, y, 68, 18, () -> JournalUi.send(JournalUi.Kind.SORT, scope)));
-        actions.add(new Action("QUICK STACK", x + 73, y, 100, 18, () -> JournalUi.send(JournalUi.Kind.STACK, scope)));
-        actions.add(new Action("TRASH CURSOR", x + 178, y, 101, 18, () -> JournalUi.send(JournalUi.Kind.TRASH, scope)));
-        actions.add(new Action("UNDO", x + 284, y, 32, 18, () -> JournalUi.send(JournalUi.Kind.RESTORE, scope)));
+        actions.add(new Action("STATS", l.contentX(), l.y() + 129, 63, 18, () -> Minecraft.getInstance().setScreen(new StatsScreen())));
+        actions.add(new Action("PLAN", l.contentX() + 68, l.y() + 129, 63, 18,
+            () -> Minecraft.getInstance().setScreen(new AutoAllocationScreen(Minecraft.getInstance().screen))));
+        actions.add(new Action("MEND", l.contentX(), l.y() + 207, 65, 18, JournalClient::mend));
+        actions.add(new Action("STANCES", l.contentX(), l.y() + 341, 76, 18,
+            () -> { if (ModList.get().isLoaded("epicfight")) Minecraft.getInstance().setScreen(new StyleScreen()); }));
+        actions.add(new Action("SORT", x, y, 62, 18, () -> JournalUi.send(JournalUi.Kind.SORT, scope)));
+        actions.add(new Action("STACK", x + 66, y, 62, 18, () -> JournalUi.send(JournalUi.Kind.STACK, scope)));
+        actions.add(new Action(hasBag ? scopeName() : "HOTBAR", x + 132, y, 70, 18, () -> { if (hasBag) cycleScope(); }));
+        y += 22;
+        actions.add(new Action("TRASH CURSOR", x, y, 119, 18, () -> JournalUi.send(JournalUi.Kind.TRASH, scope)));
+        actions.add(new Action("UNDO", x + 123, y, 79, 18, () -> JournalUi.send(JournalUi.Kind.RESTORE, scope)));
         return actions;
     }
     private static void drawAction(GuiGraphics g, Minecraft mc, Action a) {
@@ -327,6 +317,11 @@ public final class JournalClient {
         if (!(screen instanceof JournalInventoryScreen || backpack(screen))) return;
         Layout l = Layout.forScreen(screen);
         double x = event.getMouseX(), y = event.getMouseY();
+        if (x >= l.emiX() && x < l.emiX() + l.emiWidth() && y >= l.y() && y < l.y() + l.height()) {
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0f, 0.24f));
+            return;
+        }
+        if (backpack(screen)) return;
         int curio = curioIndex(l, x, y, Minecraft.getInstance());
         var cells = curioCells(Minecraft.getInstance());
         if (curio >= 0 && curio < cells.size()) {
@@ -334,16 +329,12 @@ public final class JournalClient {
             JournalUi.clickCurio(cell.type(), cell.index(), event.getButton());
             event.setCanceled(true); return;
         }
-        if (x >= l.contentX() && x < l.contentX() + 17 && y >= 152 && y < 233) {
-            int row = (int) ((y - 152) / 16);
-            if (row < 5) { JournalUi.clickEquipment(row, event.getButton()); event.setCanceled(true); return; }
-        }
         if (event.getButton() != 0) return;
         var defs = ClientCache.INSTANCE.getDefs();
         for (int i = 0; i < Math.min(8, defs.size()); i++) {
-            int bx = (i % 2 == 0 ? l.contentX() : l.secondX()) + l.columnWidth() - 17;
-            int by = 54 + (i / 2) * 17;
-            if (x >= bx && x < bx + 15 && y >= by && y < by + 13) { allocate(defs.get(i)); event.setCanceled(true); return; }
+            int bx = l.contentX() + (i % 2) * (l.columnWidth() + 10);
+            int by = l.y() + 63 + (i / 2) * 15;
+            if (x >= bx && x < bx + 14 && y >= by && y < by + 14) { allocate(defs.get(i)); event.setCanceled(true); return; }
         }
         for (Action action : actions(l, backpack(screen))) if (action.contains(x, y)) {
             action.run().run(); event.setCanceled(true); return;

@@ -150,7 +150,7 @@ public class JournalUi {
         AbstractContainerMenu menu=player.containerMenu;
         for(int i=0;i<menu.slots.size();i++) {
             Slot slot=menu.slots.get(i);
-            boolean inventory=slot.container==player.getInventory()&&slot.getContainerSlot()>=9&&slot.getContainerSlot()<36;
+            boolean inventory=slot.container==player.getInventory()&&slot.getContainerSlot()>=0&&slot.getContainerSlot()<9;
             boolean pack=menu instanceof BackpackContainer b&&b.isStorageInventorySlot(i);
             if((scope!=Scope.BACKPACK&&inventory)||(scope!=Scope.INVENTORY&&pack)) result.add(slot);
         }
