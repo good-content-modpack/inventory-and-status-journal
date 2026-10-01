@@ -58,7 +58,7 @@ public class JournalUi {
         AbstractContainerMenu menu=player.containerMenu;
         if (menu instanceof BackpackContainer backpack) {
             var context=backpack.getBackpackContext();
-            if (click.type.equals("back") && click.index==context.getBackpackSlotIndex()
+            if (click.type.equals("better_backpack") && click.index==context.getBackpackSlotIndex()
                 && context.shouldLockBackpackSlot(player)) return;
         }
         CuriosApi.getCuriosInventory(player).ifPresent(handler -> handler.getStacksHandler(click.type).ifPresent(stacks -> {
@@ -150,11 +150,22 @@ public class JournalUi {
         AbstractContainerMenu menu=player.containerMenu;
         for(int i=0;i<menu.slots.size();i++) {
             Slot slot=menu.slots.get(i);
-            boolean inventory=slot.container==player.getInventory()&&slot.getContainerSlot()>=0&&slot.getContainerSlot()<9;
+            boolean inventory=menu instanceof BackpackContainer b
+                ? backpackHotbarIndex(b,i)>=0
+                : menu instanceof InventoryMenu && i>=36 && i<45;
             boolean pack=menu instanceof BackpackContainer b&&b.isStorageInventorySlot(i);
             if((scope!=Scope.BACKPACK&&inventory)||(scope!=Scope.INVENTORY&&pack)) result.add(slot);
         }
         return result;
+    }
+    private static int backpackHotbarIndex(BackpackContainer backpack, int menuIndex) {
+        int first = backpack.getNumberOfStorageInventorySlots() + 27;
+        int beforeControls = 9 - backpack.upgradeSlots.size();
+        if (menuIndex >= first && menuIndex < first + beforeControls) return menuIndex - first;
+        int afterControls = ((JournalBackpackMenuAccess) backpack).betterjournalinventory$craftResultSlot() + 10;
+        if (menuIndex >= afterControls && menuIndex < afterControls + backpack.upgradeSlots.size())
+            return beforeControls + menuIndex - afterControls;
+        return -1;
     }
     static void sort(ServerPlayer player,List<Slot> slots) {
         List<ItemStack> items=new ArrayList<>();

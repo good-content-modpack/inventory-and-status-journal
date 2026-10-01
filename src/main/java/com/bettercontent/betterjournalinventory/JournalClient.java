@@ -129,7 +129,7 @@ public final class JournalClient {
     private static boolean equippedBackpack(Minecraft mc) {
         if (mc.player == null) return false;
         return CuriosApi.getCuriosInventory(mc.player)
-            .map(handler -> handler.getStacksHandler("back")
+            .map(handler -> handler.getStacksHandler("better_backpack")
                 .map(back -> back.getStacks().getSlots() > 0 && back.getStacks().getStackInSlot(0).getItem() instanceof BackpackItem)
                 .orElse(false)).orElse(false);
     }
@@ -172,7 +172,7 @@ public final class JournalClient {
                 else mc.setScreen(null);
             } else if (!pendingSent && !mc.options.keyInventory.isDown()) {
                 pendingSent = true;
-                SBPPacketHandler.INSTANCE.sendToServer(new BackpackOpenMessage(0, "back", "curios"));
+                SBPPacketHandler.INSTANCE.sendToServer(new BackpackOpenMessage(0, "better_backpack", "curios"));
             }
         } else if (!owned(mc.screen)) {
             pendingSince = 0;

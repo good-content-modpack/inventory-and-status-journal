@@ -7,7 +7,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
 import top.theillusivec4.curios.api.CuriosApi;
 
-/** Read-only view of the backpack equipped in the Curios back slot. */
+/** Read-only view of the backpack equipped in its dedicated Curios slot. */
 final class EquippedBackpackView {
     record Snapshot(ItemStack stack, int storageSlots, int upgradeSlots, IBackpackWrapper wrapper) {
         ItemStack storageItem(int index) {
@@ -21,7 +21,7 @@ final class EquippedBackpackView {
     static Snapshot of(Player player) {
         if (player == null) return null;
         return CuriosApi.getCuriosInventory(player).resolve()
-            .flatMap(curios -> curios.getStacksHandler("back"))
+            .flatMap(curios -> curios.getStacksHandler("better_backpack"))
             .map(back -> {
                 ItemStack stack = back.getStacks().getSlots() > 0 ? back.getStacks().getStackInSlot(0) : ItemStack.EMPTY;
                 if (!(stack.getItem() instanceof BackpackItem)) return null;
