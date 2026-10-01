@@ -197,7 +197,7 @@ public final class JournalClient {
         var g = event.getGuiGraphics();
         Layout l = Layout.forScreen(screen);
         if (compact(screen)) renderTabs(g, mc, screen);
-        if (showRecord(screen)) {
+        if (showRecord(screen) && !compact(screen)) {
             panel(g, l.x(), l.y(), l.width(), l.height());
             renderJournal(g, mc, l, backpack(screen));
         }
@@ -218,6 +218,10 @@ public final class JournalClient {
         var mc = Minecraft.getInstance();
         var g = event.getGuiGraphics();
         Layout l = Layout.forScreen(screen);
+        if (showRecord(screen) && compact(screen)) {
+            panel(g, l.x(), l.y(), l.width(), l.height());
+            renderJournal(g, mc, l, backpack(screen));
+        }
         if (showEmi(screen)) renderEmiNavigation(g, mc, screen);
         if (!backpack(screen) || screen instanceof JournalBackpackScreen) {
             if (showInventory(screen) && !shortPanel(screen) || showTools(screen)) {
@@ -263,7 +267,7 @@ public final class JournalClient {
     private static void divider(GuiGraphics g, Layout l, int y) { g.fill(l.contentX(), y, l.x() + l.width() - 12, y + 1, RULE); }
     private static void renderJournal(GuiGraphics g, Minecraft mc, Layout l, boolean hasBag) {
         if (mc.screen != null && compact(mc.screen)) {
-            int max = Math.max(0, recordContentHeight(mc, l) - l.height() + 12);
+            int max = Math.max(0, recordContentHeight(mc, l) - l.height());
             recordScroll = Math.max(0, Math.min(recordScroll, max));
             g.enableScissor(l.x() + 3, l.y() + 3, l.x() + l.width() - 3, l.y() + l.height() - 3);
             g.pose().pushPose();
@@ -289,9 +293,11 @@ public final class JournalClient {
         renderNutrition(g, mc, l);
     }
     private static int recordContentHeight(Minecraft mc, Layout l) {
-        return 169 + AspectIdentity.values().length * nutritionRowHeight(l) + 8;
+        return 169 + AspectIdentity.values().length * nutritionRowHeight(l) + 4;
     }
-    private static int nutritionRowHeight(Layout l) { return Math.max(42, (l.height() - 181) / 8); }
+    private static int nutritionRowHeight(Layout l) {
+        return Math.max(14, Math.min(20, (l.height() - 173) / AspectIdentity.values().length));
+    }
     private static void renderStats(GuiGraphics g, Minecraft mc, Layout l) {
         var stats = ClientCache.INSTANCE.getStats();
         var defs = ClientCache.INSTANCE.getDefs();
@@ -338,22 +344,19 @@ public final class JournalClient {
         int x = l.contentX(), width = l.innerWidth();
         for (var aspect : AspectIdentity.values()) {
             int y = l.y() + 169 + aspect.icon * rowHeight;
-            g.fill(x, y, x + width, y + rowHeight - 3, FIELD);
-            g.fill(x, y, x + 3, y + rowHeight - 3, 0xff000000 | aspect.color);
-            g.blit(ASPECT_BADGES, x + 7, y + 3, aspect.icon * 18, 0, 18, 18, 144, 18);
+            g.fill(x, y, x + width, y + rowHeight - 1, FIELD);
+            g.fill(x, y, x + 2, y + rowHeight - 1, 0xff000000 | aspect.color);
+            g.blit(ASPECT_BADGES, x + 4, y + Math.max(1, (rowHeight - 16) / 2), aspect.icon * 18 + 1, 1, 16, 16, 144, 18);
             float value = DietBenefits.value(state, aspect);
-            g.drawString(mc.font, aspect.displayName, x + 30, y + 4, INK, false);
-            String percent = Math.round(value * 100) + "%";
-            g.drawString(mc.font, percent, x + width - 8 - mc.font.width(percent), y + 4, INK, false);
-            int barX = x + 30, barY = y + 25, barWidth = width - 39;
-            g.fill(barX, barY, barX + barWidth, barY + 5, 0xffd0bd94);
-            g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, value))), barY + 5,
+            g.drawString(mc.font, aspect.displayName, x + 23, y + (rowHeight - 8) / 2, INK, false);
+            int barX = x + 91, barY = y + (rowHeight - 4) / 2, barWidth = width - 99;
+            g.fill(barX, barY, barX + barWidth, barY + 4, 0xffd0bd94);
+            g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, value))), barY + 4,
                 0xff000000 | aspect.color);
             for (float threshold : nutritionThresholds(aspect)) {
                 int marker = barX + Math.round(barWidth * threshold);
-                int color = value >= threshold ? 0xff254637 : 0xfff9efd7;
-                g.fill(marker - 3, barY - 3, marker + 3, barY + 8, RULE);
-                g.fill(marker - 2, barY - 2, marker + 2, barY + 7, color);
+                g.fill(marker - 1, barY - 3, marker + 2, barY + 7, RULE);
+                g.fill(marker, barY - 2, marker + 1, barY + 6, value >= threshold ? INK : FIELD);
             }
         }
     }
@@ -370,14 +373,14 @@ public final class JournalClient {
         int rowHeight = nutritionRowHeight(l);
         for (var aspect : AspectIdentity.values()) {
             int y = l.y() + 169 + aspect.icon * rowHeight - (compact(mc.screen) ? recordScroll : 0);
-            int barX = l.contentX() + 30, barY = y + 25, barWidth = l.innerWidth() - 39;
-            if (mouseY < y || mouseY >= y + rowHeight - 3 || mouseX < l.contentX() || mouseX >= l.x() + l.width() - 12) continue;
+            int barX = l.contentX() + 91, barWidth = l.innerWidth() - 99;
+            if (mouseY < y || mouseY >= y + rowHeight - 1 || mouseX < l.contentX() || mouseX >= l.x() + l.width() - 12) continue;
             if (compact(mc.screen) && (mouseY < l.y() + 3 || mouseY >= l.y() + l.height() - 3)) return;
             float[] thresholds = nutritionThresholds(aspect);
             for (int i = 0; i < thresholds.length; i++) {
                 float threshold = thresholds[i];
                 int marker = barX + Math.round(barWidth * threshold);
-                if (Math.abs(mouseX - marker) > 5 || mouseY < barY - 5 || mouseY > barY + 10) continue;
+                if (Math.abs(mouseX - marker) > 4) continue;
                 String effect;
                 if (aspect == AspectIdentity.TEMPO)
                     effect = String.format("Effects ×%.2f; food drain ×%.2f", MetabolicMath.amplification(threshold), MetabolicMath.sugarDrain(threshold));
@@ -520,7 +523,11 @@ public final class JournalClient {
             JournalUi.clickCurio(cell.type(), cell.index(), event.getButton());
             event.setCanceled(true); return;
         }
-        if (event.getButton() != 0) return;
+        if (event.getButton() != 0) {
+            if (compact(screen) && showRecord(screen) && x >= l.x() && x < l.x() + l.width()
+                && y >= l.y() && y < l.y() + l.height()) event.setCanceled(true);
+            return;
+        }
         var defs = ClientCache.INSTANCE.getDefs();
         for (int i = 0; showRecord(screen) && i < Math.min(8, defs.size()); i++) {
             int bx = l.contentX() + (i % 2) * (l.columnWidth() / 2);
@@ -534,5 +541,7 @@ public final class JournalClient {
             showTools(screen) || showInventory(screen) && !shortPanel(screen)) && action.contains(x, y)) {
             action.run().run(); event.setCanceled(true); return;
         }
+        if (compact(screen) && showRecord(screen) && x >= l.x() && x < l.x() + l.width()
+            && y >= l.y() && y < l.y() + l.height()) event.setCanceled(true);
     }
 }

@@ -3,6 +3,7 @@ package com.bettercontent.betterjournalinventory;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.bettercontent.betterjournalinventory.mixin.SlotPositionAccessor;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -10,6 +11,7 @@ import net.minecraft.world.inventory.Slot;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.KeybindHandler;
 import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
+import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.WidgetBase;
 
 /** The equipped backpack uses its native server menu inside the inventory journal. */
 public final class JournalBackpackScreen extends BackpackScreen {
@@ -36,6 +38,16 @@ public final class JournalBackpackScreen extends BackpackScreen {
     @Override
     protected void init() {
         super.init();
+        if (JournalClient.compact(this) && !JournalClient.showInventory(this)) {
+            for (var child : children()) {
+                if (child instanceof AbstractWidget widget) {
+                    widget.visible = false;
+                    widget.active = false;
+                } else if (child instanceof WidgetBase widget) {
+                    widget.setVisible(false);
+                }
+            }
+        }
         imageWidth = JournalClient.centerWidth(this);
         imageHeight = JournalClient.panelHeight(this);
         leftPos = (width - imageWidth) / 2;
