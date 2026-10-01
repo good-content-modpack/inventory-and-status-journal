@@ -480,15 +480,17 @@ public final class JournalClient {
         int x = l.contentX(), width = l.innerWidth();
         for (var aspect : AspectIdentity.values()) {
             int y = l.y() + 190 + aspect.icon * rowHeight;
+            int fillColor = aspect == AspectIdentity.WORK && !BetterUiTheme.dark()
+                ? 0xffa77a35 : 0xff000000 | aspect.color;
             g.fill(x, y, x + width, y + rowHeight - 1, FIELD);
-            g.fill(x, y, x + 2, y + rowHeight - 1, 0xff000000 | aspect.color);
+            g.fill(x, y, x + 2, y + rowHeight - 1, fillColor);
             g.blit(ASPECT_BADGES, x + 4, y + Math.max(1, (rowHeight - 16) / 2), aspect.icon * 18 + 1, 1, 16, 16, 144, 18);
             float value = DietBenefits.value(state, aspect);
             g.drawString(mc.font, aspect.displayName, x + 23, y + (rowHeight - 8) / 2, INK, false);
             int barX = x + 91, barY = y + (rowHeight - 4) / 2, barWidth = width - 99;
             g.fill(barX, barY, barX + barWidth, barY + 4, 0xffd0bd94);
             g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, value))), barY + 4,
-                0xff000000 | aspect.color);
+                fillColor);
             for (float threshold : nutritionThresholds(aspect)) {
                 int marker = barX + Math.round(barWidth * threshold);
                 g.fill(marker - 1, barY - 3, marker + 2, barY + 7, RULE);
