@@ -4,7 +4,7 @@
   "package": "com.bettercontent.betterjournalinventory.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "better_journal_inventory.refmap.json",
-  "mixins": ["HotbarInventoryMixin", "HotbarSlotMixin", "MenuSlotAppender", "MenuCraftingChangeMixin", "StorageExtraSlotAppender", "JournalBackpackMenuMixin"],
-  "client": ["SlotPositionAccessor", "JournalDirtBackgroundMixin", "JournalListBackgroundMixin"],
+  "mixins": ["HotbarInventoryMixin", "HotbarSlotMixin", "MenuSlotAppender", "MenuCraftingChangeMixin", "StorageExtraSlotAppender", "JournalBackpackMenuMixin", "JournalBackpackClickMixin"],
+  "client": ["SlotPositionAccessor", "EditBoxStyleAccessor", "JournalDirtBackgroundMixin", "JournalListBackgroundMixin"],
   "injectors": {"defaultRequire": 1}
 }

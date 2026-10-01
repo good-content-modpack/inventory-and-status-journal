@@ -94,24 +94,53 @@ public final class JournalClient {
         return (screen instanceof JournalInventoryScreen || screen instanceof JournalBackpackScreen)
             && screen.width < centerWidth(screen) + 496;
     }
-    static boolean shortPanel(Screen screen) { return compact(screen) && panelHeight(screen) < 380; }
+    static boolean shortPanel(Screen screen) { return compact(screen) && panelHeight(screen) < centerLayout(screen).minimumHeight(); }
     static boolean showInventory(Screen screen) { return !compact(screen) || compactPage == Page.INVENTORY; }
     static boolean showRecord(Screen screen) { return !compact(screen) || compactPage == Page.RECORD; }
     static boolean showEmi(Screen screen) { return !compact(screen) || compactPage == Page.EMI; }
     static boolean showTools(Screen screen) { return shortPanel(screen) && compactPage == Page.TOOLS; }
     static int panelTop(Screen screen) { return compact(screen) ? 32 : 8; }
     static int panelHeight(Screen screen) { return screen.height - (compact(screen) ? 40 : 16); }
-    static int hotbarY(int panelHeight) { return panelHeight - (panelHeight < 260 ? 28 : 68); }
-    static int actionY(int panelHeight) { return hotbarY(panelHeight) - 65; }
-    static int curiosY(int panelHeight) { return actionY(panelHeight) - 25; }
-    static int curiosY(Screen screen) {
-        var mc = Minecraft.getInstance();
-        int columns = Math.max(10, (centerWidth(screen) - 16) / 20);
-        int count = mc.player == null ? 0 : curioCells(mc).size();
-        int rows = Math.max(1, (count + columns - 1) / columns);
-        return actionY(panelHeight(screen)) - 8 - rows * 20;
+    /** All center coordinates are relative to the panel top. Only storage consumes variable height. */
+    record CenterLayout(int height, int minimumHeight, int columns, int storageRows, int visibleStorageRows,
+                        int storageY, int upgradeY, int hotbarY, int craftY, int curiosY, int actionY) {
+        boolean storageScrolls() { return visibleStorageRows < storageRows; }
     }
-    static int craftY(int panelHeight) { return panelHeight < 260 ? 42 : Math.min(185, curiosY(panelHeight) - 80); }
+    static CenterLayout centerLayout(Screen screen) {
+        int storage = 0, upgrades = 0;
+        if (screen instanceof JournalBackpackScreen bag) {
+            storage = bag.getMenu().getNumberOfStorageInventorySlots();
+            upgrades = bag.getMenu().upgradeSlots.size();
+        } else if (screen instanceof JournalInventoryScreen) {
+            var player = Minecraft.getInstance().player;
+            var bag = player == null ? null : EquippedBackpackView.of(player);
+            if (bag != null) storage = bag.storageSlots();
+        }
+        return centerLayout(screen, storage, upgrades);
+    }
+    static CenterLayout centerLayout(Screen screen, int storage, int upgrades) {
+        int columns = Math.max(10, (centerWidth(screen) - 16) / 20);
+        int storageRows = (storage + columns - 1) / columns;
+        int upgradeRows = (upgrades + columns - 1) / columns;
+        var player = Minecraft.getInstance().player;
+        int curios = player == null ? 12 : curioCells(Minecraft.getInstance()).size();
+        int curioRows = Math.max(1, (curios + columns - 1) / columns);
+        int fixed = 25 + (storageRows > 0 ? 19 : 0) + (upgradeRows > 0 ? 25 + upgradeRows * 20 : 0)
+            + 41 + 61 + 21 + curioRows * 20 + 48;
+        int minimum = fixed + (storageRows > 0 ? 20 : 0);
+        int visible = storageRows == 0 ? 0 : Math.max(1, Math.min(storageRows, (panelHeight(screen) - fixed) / 20));
+        int cursor = 25;
+        int storageY = 0;
+        if (storageRows > 0) { storageY = 44; cursor = storageY + visible * 20; }
+        int upgradeY = 0;
+        if (upgradeRows > 0) { upgradeY = cursor + 17; cursor = upgradeY + upgradeRows * 20 + 8; }
+        int hotbarY = cursor + 13; cursor = hotbarY + 28;
+        int craftY = cursor + 13; cursor = craftY + 48;
+        int curiosY = cursor + 13; cursor = curiosY + curioRows * 20 + 8;
+        int actionY = cursor;
+        return new CenterLayout(Math.min(panelHeight(screen), actionY + 48), minimum, columns, storageRows, visible,
+            storageY, upgradeY, hotbarY, craftY, curiosY, actionY);
+    }
     static int emiRightInset(Screen screen) {
         Layout l = Layout.forScreen(screen);
         return compact(screen) && !showEmi(screen) ? screen.width :
@@ -204,11 +233,16 @@ public final class JournalClient {
         if (showEmi(screen)) {
             panel(g, l.emiX(), l.y(), l.emiWidth(), l.height());
             int contentX = emiContentX(screen), contentRight = contentX + emiContentWidth(screen);
-            g.fill(contentX, l.y() + 29, contentRight, l.y() + 53, GREEN);
-            g.fill(contentX, l.y() + l.height() - 28, contentRight,
-                l.y() + l.height() - 10, FIELD);
-            g.fill(contentX, l.y() + l.height() - 28, contentRight,
-                l.y() + l.height() - 27, RULE);
+            if (ModList.get().isLoaded("emi")) {
+                int searchY = EmiJournalBounds.searchY(screen);
+                int favoritesY = EmiJournalBounds.favoritesY(screen);
+                g.fill(contentX, searchY - 1, contentRight, searchY + 17, FIELD);
+                g.fill(contentX, searchY - 1, contentRight, searchY, RULE);
+                int headerY = EmiJournalBounds.indexHeaderY(screen);
+                g.fill(contentX, headerY, contentRight, headerY + 18, GREEN);
+                g.fill(contentX, favoritesY - 3, contentRight, favoritesY - 2, RULE);
+                g.drawString(mc.font, "FAVORITES", contentX, favoritesY - 13, INK, false);
+            }
             g.drawString(mc.font, "INDEX / EMI", contentX, l.y() + 9, INK, false);
         }
     }
@@ -222,10 +256,10 @@ public final class JournalClient {
             panel(g, l.x(), l.y(), l.width(), l.height());
             renderJournal(g, mc, l, backpack(screen));
         }
-        if (showEmi(screen)) renderEmiNavigation(g, mc, screen);
+        if (showEmi(screen) && ModList.get().isLoaded("emi")) renderEmiNavigation(g, mc, screen);
         if (!backpack(screen) || screen instanceof JournalBackpackScreen) {
             if (showInventory(screen) && !shortPanel(screen) || showTools(screen)) {
-                g.drawString(mc.font, "CURIOS", l.centerX() + 12, l.y() + curiosY(screen) - 15, INK, false);
+                g.drawString(mc.font, "CURIOS", l.centerX() + 12, l.y() + centerLayout(screen).curiosY() - 13, INK, false);
                 renderCurios(g, mc, l);
                 renderCurioTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
             }
@@ -237,7 +271,7 @@ public final class JournalClient {
         }
     }
     private static void renderEmiNavigation(GuiGraphics g, Minecraft mc, Screen screen) {
-        int x = emiContentX(screen), y = panelTop(screen) + 29;
+        int x = emiContentX(screen), y = EmiJournalBounds.indexHeaderY(screen);
         int right = x + emiContentWidth(screen) - 16;
         for (int buttonX : new int[]{x, right}) {
             g.fill(buttonX, y, buttonX + 16, y + 16, RULE);
@@ -291,9 +325,24 @@ public final class JournalClient {
         divider(g, l, l.y() + 143);
         g.drawString(mc.font, "NUTRITION", x, l.y() + 151, INK, false);
         renderNutrition(g, mc, l);
+        renderRecordModel(g, mc, l);
     }
     private static int recordContentHeight(Minecraft mc, Layout l) {
-        return 169 + AspectIdentity.values().length * nutritionRowHeight(l) + 4;
+        return modelTop(l) + modelHeight(l) + 12;
+    }
+    private static int modelTop(Layout l) { return 177 + AspectIdentity.values().length * nutritionRowHeight(l); }
+    private static int modelHeight(Layout l) { return Math.max(80, Math.min(220, l.height() - modelTop(l) - 12)); }
+    private static void renderRecordModel(GuiGraphics g, Minecraft mc, Layout l) {
+        if (mc.player == null) return;
+        int top = l.y() + modelTop(l), height = modelHeight(l);
+        divider(g, l, top - 6);
+        g.drawString(mc.font, "ADVENTURER", l.contentX(), top + 3, INK, false);
+        int centerX = l.x() + l.width() / 2;
+        int scale = Math.max(18, Math.min(65, (height - 18) / 2));
+        float mouseX = (float) (mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / mc.getWindow().getScreenWidth());
+        float mouseY = (float) (mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / mc.getWindow().getScreenHeight());
+        InventoryScreen.renderEntityInInventoryFollowsMouse(g, centerX, top + height - 5, scale,
+            centerX - mouseX, top + height / 2 - mouseY, mc.player);
     }
     private static int nutritionRowHeight(Layout l) {
         return Math.max(14, Math.min(20, (l.height() - 173) / AspectIdentity.values().length));
@@ -427,7 +476,7 @@ public final class JournalClient {
         int columns = Math.max(10, (l.centerWidth() - 16) / 20);
         int startX = l.centerX() + (l.centerWidth() - columns * 20) / 2 + 1;
         for (CurioCell cell : cells) {
-            int x = startX + (cell.order() % columns) * 20, y = l.y() + curiosY(mc.screen) + (cell.order() / columns) * 20;
+            int x = startX + (cell.order() % columns) * 20, y = l.y() + centerLayout(mc.screen).curiosY() + (cell.order() / columns) * 20;
             g.fill(x, y, x + 16, y + 16, FIELD);
             g.fill(x, y, x + 16, y + 1, RULE);
             if (cell.stack().isEmpty()) g.blit(x, y, 0, 16, 16,
@@ -448,13 +497,13 @@ public final class JournalClient {
         int columns = Math.max(10, (l.centerWidth() - 16) / 20);
         int startX = l.centerX() + (l.centerWidth() - columns * 20) / 2 + 1;
         for (int i = 0; i < cells.size(); i++) {
-            int x = startX + (i % columns) * 20, y = l.y() + curiosY(mc.screen) + (i / columns) * 20;
+            int x = startX + (i % columns) * 20, y = l.y() + centerLayout(mc.screen).curiosY() + (i / columns) * 20;
             if (mx >= x && mx < x + 16 && my >= y && my < y + 16) return i;
         }
         return -1;
     }
     private static List<Action> actions(Layout l, boolean hasBag) {
-        int x = l.centerX() + (l.centerWidth() - 202) / 2, y = l.y() + actionY(l.height());
+        int x = l.centerX() + (l.centerWidth() - 202) / 2, y = l.y() + centerLayout(Minecraft.getInstance().screen).actionY();
         List<Action> actions = new ArrayList<>();
         int recordOffset = Minecraft.getInstance().screen != null && compact(Minecraft.getInstance().screen) ? recordScroll : 0;
         int recordButtonWidth = Math.min(76, (l.innerWidth() - 10) / 3);

@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.ClickType;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.KeybindHandler;
 import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
@@ -19,6 +20,7 @@ public final class JournalBackpackScreen extends BackpackScreen {
     private static final int PAPER = 0xffefe3c4;
     private static final int SLOT = 0xfff9efd7;
     private static final int INK = 0xff254637;
+    private int storageScrollRows;
 
     public JournalBackpackScreen(BackpackContainer menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -46,14 +48,18 @@ public final class JournalBackpackScreen extends BackpackScreen {
                 widget.setVisible(false);
             }
         }
+        // Native backpack controls still consume clicks when hidden. The journal
+        // draws its own controls and keeps only the menu's actual slots.
+        clearWidgets();
         imageWidth = JournalClient.centerWidth(this);
-        imageHeight = JournalClient.panelHeight(this);
+        imageHeight = JournalClient.centerLayout(this).height();
         leftPos = (width - imageWidth) / 2;
         topPos = JournalClient.panelTop(this);
         positionSlots();
     }
 
-    private int columns() { return Math.max(10, (imageWidth - 16) / 20); }
+    private JournalClient.CenterLayout layout() { return JournalClient.centerLayout(this); }
+    private int columns() { return layout().columns(); }
     private int gridX() { return (imageWidth - columns() * 20) / 2 + 1; }
     private int hotbarX() { return (imageWidth - 206) / 2; }
     private int hotbarIndex(int menuIndex) {
@@ -65,16 +71,13 @@ public final class JournalBackpackScreen extends BackpackScreen {
             return beforeControls + menuIndex - afterControls;
         return -1;
     }
-    private int storageRows() { return (menu.getNumberOfStorageInventorySlots() + columns() - 1) / columns(); }
-    private int upgradeY() { return 154 + storageRows() * 20; }
-    private int hotbarY() {
-        int normal = JournalClient.hotbarY(imageHeight);
-        return JournalClient.shortPanel(this) ? Math.min(imageHeight - 20, Math.max(normal, 138 + storageRows() * 20)) : normal;
-    }
-    private boolean tightStorage() { return hotbarY() > JournalClient.hotbarY(imageHeight); }
     private JournalBackpackMenuAccess additions() { return (JournalBackpackMenuAccess) menu; }
 
     private void positionSlots() {
+        var layout = layout();
+        storageScrollRows = Math.max(0, Math.min(storageScrollRows, layout.storageRows() - layout.visibleStorageRows()));
+        int columns = layout.columns();
+        int storageX = (imageWidth - columns * 20) / 2 + 1;
         int storage = 0;
         for (int i = 0; i < menu.slots.size(); i++) {
             Slot slot = menu.slots.get(i);
@@ -85,30 +88,33 @@ public final class JournalBackpackScreen extends BackpackScreen {
                 continue;
             }
             if (menu.isStorageInventorySlot(i)) {
-                x = gridX() + storage % columns() * 20;
-                y = 134 + storage / columns() * 20;
+                int row = storage / columns - storageScrollRows;
+                if (row >= 0 && row < layout.visibleStorageRows()) {
+                    x = storageX + storage % columns * 20;
+                    y = layout.storageY() + row * 20;
+                }
                 storage++;
             } else if (hotbarIndex(i) >= 0) {
                 int playerIndex = hotbarIndex(i);
                 if (playerIndex >= 0 && playerIndex < 9) {
                     x = hotbarX() + playerIndex * 20;
-                    y = hotbarY();
+                    y = layout.hotbarY();
                 }
             } else if (additions().betterjournalinventory$isUnified()) {
                 int result = additions().betterjournalinventory$craftResultSlot();
-                if (i == result) { x = 78; y = 66; }
+                if (i == result) { x = 78; y = layout.craftY() + 10; }
                 else if (i >= result + 1 && i <= result + 4) {
                     int input = i - result - 1;
                     x = 18 + input % 2 * 20;
-                    y = 56 + input / 2 * 20;
+                    y = layout.craftY() + input / 2 * 20;
                 } else if (i >= additions().betterjournalinventory$armorStart()
                     && i < additions().betterjournalinventory$armorStart() + 4) {
                     int armor = i - additions().betterjournalinventory$armorStart();
                     x = imageWidth - 58 + armor % 2 * 20;
-                    y = 56 + armor / 2 * 20;
+                    y = layout.craftY() + armor / 2 * 20;
                 } else if (i == additions().betterjournalinventory$offhandSlot()) {
                     x = hotbarX() + 193;
-                    y = hotbarY();
+                    y = layout.hotbarY();
                 }
             }
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
@@ -116,13 +122,61 @@ public final class JournalBackpackScreen extends BackpackScreen {
         }
         for (int i = 0; i < menu.upgradeSlots.size(); i++) {
             Slot slot = menu.upgradeSlots.get(i);
-            boolean tools = JournalClient.showTools(this);
-            boolean inventory = JournalClient.showInventory(this) && !JournalClient.shortPanel(this);
-            int x = tools ? 16 + i * 20 : inventory ? gridX() + i * 20 : -2000;
-            int y = tools ? 74 : inventory ? upgradeY() : -2000;
+            boolean inventory = JournalClient.showInventory(this);
+            int x = inventory ? storageX + i % columns * 20 : -2000;
+            int y = inventory ? layout.upgradeY() + i / columns * 20 : -2000;
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
             ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
+    }
+
+    @Override
+    public Slot findSlot(double mouseX, double mouseY) {
+        for (Slot slot : menu.upgradeSlots) if (isHovering(slot, mouseX, mouseY)) return slot;
+        for (Slot slot : menu.slots) if (isHovering(slot, mouseX, mouseY)) return slot;
+        return null;
+    }
+
+    @Override
+    protected boolean isHovering(Slot slot, double mouseX, double mouseY) {
+        return slot.x >= 0 && slot.y >= 0 && slot.isActive()
+            && mouseX >= leftPos + slot.x && mouseX < leftPos + slot.x + 16
+            && mouseY >= topPos + slot.y && mouseY < topPos + slot.y + 16;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (JournalClient.showInventory(this) && (button == 0 || button == 1)) {
+            positionSlots();
+            Slot slot = findSlot(mouseX, mouseY);
+            if (slot != null) {
+                slotClicked(slot, slot.index, button, hasShiftDown() ? ClickType.QUICK_MOVE : ClickType.PICKUP);
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    protected void slotClicked(Slot slot, int slotId, int button, ClickType type) {
+        if (slot != null) slotId = slot.index;
+        if (slot != null && menu.upgradeSlots.contains(slot))
+            super.slotClicked(slot, slotId, button, type);
+        else minecraft.gameMode.handleInventoryMouseClick(menu.containerId, slotId, button, type, minecraft.player);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        var layout = layout();
+        int left = leftPos + gridX(), top = topPos + layout.storageY();
+        if (JournalClient.showInventory(this) && layout.storageScrolls() && mouseX >= left && mouseX < left + columns() * 20
+            && mouseY >= top && mouseY < top + layout.visibleStorageRows() * 20) {
+            storageScrollRows = Math.max(0, Math.min(layout.storageRows() - layout.visibleStorageRows(),
+                storageScrollRows - (int) Math.signum(delta)));
+            positionSlots();
+            return true;
+        }
+        return JournalClient.scrollNutrition(this, mouseX, mouseY, delta) || super.mouseScrolled(mouseX, mouseY, delta);
     }
 
     @Override
@@ -139,12 +193,9 @@ public final class JournalBackpackScreen extends BackpackScreen {
             drawSlotFrames(graphics);
             return;
         }
-        graphics.fill(x + 12, y + 111, x + imageWidth - 12, y + 112, BORDER);
-        if (!tightStorage()) graphics.fill(x + 12, y + hotbarY() - 23,
-            x + imageWidth - 12, y + hotbarY() - 22, BORDER);
-        if (minecraft != null && minecraft.player != null)
-            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + imageWidth / 2, y + 105, 30,
-                x + imageWidth / 2 - mouseX, y + 72 - mouseY, minecraft.player);
+        var layout = layout();
+        graphics.fill(x + 12, y + layout.hotbarY() - 18, x + imageWidth - 12, y + layout.hotbarY() - 17, BORDER);
+        graphics.fill(x + 12, y + layout.craftY() - 18, x + imageWidth - 12, y + layout.craftY() - 17, BORDER);
         drawSlotFrames(graphics);
     }
 
@@ -167,22 +218,30 @@ public final class JournalBackpackScreen extends BackpackScreen {
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;
         graphics.drawString(font, JournalClient.showTools(this) ? "INVENTORY / TOOLS" : "INVENTORY / EQUIPMENT", 12, 8, INK, false);
-        if (!JournalClient.showInventory(this)) {
-            if (JournalClient.showTools(this) && !menu.upgradeSlots.isEmpty())
-                graphics.drawString(font, "UPGRADES", 16, 55, INK, false);
-            return;
-        }
-        graphics.drawString(font, "CRAFT", 18, 39, INK, false);
-        graphics.drawString(font, "ARMOR", imageWidth - 58, 39, INK, false);
-        graphics.drawString(font, "BACKPACK / " + menu.getNumberOfStorageInventorySlots() + " SLOTS", 16, 116, INK, false);
-        if (!JournalClient.shortPanel(this) && !menu.upgradeSlots.isEmpty())
-            graphics.drawString(font, "UPGRADES", 16, upgradeY() - 15, INK, false);
-        if (!tightStorage()) graphics.drawString(font, "HOTBAR", hotbarX(), hotbarY() - 14, INK, false);
+        if (!JournalClient.showInventory(this)) return;
+        var layout = layout();
+        graphics.drawString(font, "BACKPACK / " + menu.getNumberOfStorageInventorySlots() + " SLOTS", 16, layout.storageY() - 15, INK, false);
+        if (layout.storageScrolls()) graphics.drawString(font,
+            (storageScrollRows + 1) + "/" + (layout.storageRows() - layout.visibleStorageRows() + 1),
+            imageWidth - 38, layout.storageY() - 15, INK, false);
+        if (!menu.upgradeSlots.isEmpty()) graphics.drawString(font, "UPGRADES", 16, layout.upgradeY() - 13, INK, false);
+        graphics.drawString(font, "HOTBAR", hotbarX(), layout.hotbarY() - 13, INK, false);
+        graphics.drawString(font, "CRAFT", 18, layout.craftY() - 13, INK, false);
+        graphics.drawString(font, "ARMOR", imageWidth - 58, layout.craftY() - 13, INK, false);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Sophisticated Backpacks may reapply its native slot layout after opening.
+        positionSlots();
         super.render(graphics, mouseX, mouseY, partialTick);
+        for (int i = 0; i < menu.getNumberOfStorageInventorySlots(); i++) {
+            Slot slot = menu.slots.get(i);
+            if (slot.x < 0 || slot.y < 0 || slot.getItem().isEmpty()) continue;
+            int x = leftPos + slot.x, y = topPos + slot.y;
+            graphics.renderItem(slot.getItem(), x, y);
+            graphics.renderItemDecorations(font, slot.getItem(), x, y);
+        }
         for (Slot slot : menu.upgradeSlots) {
             if (slot.x < 0 || slot.y < 0 || slot.getItem().isEmpty()) continue;
             int x = leftPos + slot.x, y = topPos + slot.y;
