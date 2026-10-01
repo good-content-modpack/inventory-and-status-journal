@@ -16,10 +16,10 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.WidgetBase;
 
 /** The equipped backpack uses its native server menu inside the inventory journal. */
 public final class JournalBackpackScreen extends BackpackScreen {
-    private static final int BORDER = 0xffa48657;
-    private static final int PAPER = 0xffefe3c4;
-    private static final int SLOT = 0xfff9efd7;
-    private static final int INK = 0xff254637;
+    private static int BORDER = 0xffa48657;
+    private static int PAPER = 0xffefe3c4;
+    private static int SLOT = 0xfff9efd7;
+    private static int INK = 0xff254637;
     private int storageScrollRows;
 
     public JournalBackpackScreen(BackpackContainer menu, Inventory inventory, Component title) {
@@ -54,7 +54,7 @@ public final class JournalBackpackScreen extends BackpackScreen {
         imageWidth = JournalClient.centerWidth(this);
         imageHeight = JournalClient.centerLayout(this).height();
         leftPos = (width - imageWidth) / 2;
-        topPos = JournalClient.panelTop(this);
+        topPos = JournalClient.centerTop(this);
         positionSlots();
     }
 
@@ -181,6 +181,9 @@ public final class JournalBackpackScreen extends BackpackScreen {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        JournalClient.refreshTheme();
+        BORDER = JournalClient.RULE; PAPER = JournalClient.PAPER;
+        SLOT = JournalClient.FIELD; INK = JournalClient.INK;
         if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;
         int x = leftPos, y = topPos;
         graphics.fill(x, y, x + imageWidth, y + imageHeight, PAPER);
@@ -200,11 +203,14 @@ public final class JournalBackpackScreen extends BackpackScreen {
     }
 
     private void drawSlotFrames(GuiGraphics graphics) {
+        var layout = layout();
         for (Slot slot : menu.slots) {
             if (slot.x < 0 || slot.y < 0) continue;
             int sx = leftPos + slot.x - 1, sy = topPos + slot.y - 1;
             graphics.fill(sx, sy, sx + 18, sy + 18, BORDER);
-            graphics.fill(sx + 2, sy + 2, sx + 16, sy + 16, SLOT);
+            int fill = slot.x >= imageWidth - 78 && slot.y >= layout.hotbarY() &&
+                slot.y < layout.craftY() + 40 ? JournalClient.equipmentSlotFill() : SLOT;
+            graphics.fill(sx + 2, sy + 2, sx + 16, sy + 16, fill);
         }
         for (Slot slot : menu.upgradeSlots) {
             if (slot.x < 0 || slot.y < 0) continue;

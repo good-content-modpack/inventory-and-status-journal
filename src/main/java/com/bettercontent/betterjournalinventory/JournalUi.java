@@ -28,12 +28,12 @@ import java.util.*;
 @Mod(JournalUi.ID)
 public class JournalUi {
     static final String ID = "better_journal_inventory";
-    static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID,"actions"),()->"1","1"::equals,"1"::equals);
+    static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID,"actions"),()->"2","2"::equals,"2"::equals);
     static final Map<UUID, ItemStack> TRASH = new HashMap<>();
     public JournalUi() {
         CHANNEL.messageBuilder(Action.class,0,NetworkDirection.PLAY_TO_SERVER)
-            .encoder((a,b)->{b.writeEnum(a.kind);b.writeEnum(a.scope);})
-            .decoder(b->new Action(b.readEnum(Kind.class),b.readEnum(Scope.class)))
+            .encoder((a,b)->b.writeEnum(a.kind))
+            .decoder(b->new Action(b.readEnum(Kind.class)))
             .consumerMainThread((a,c)->{c.get().enqueueWork(()->handle(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
         CHANNEL.messageBuilder(CurioClick.class,1,NetworkDirection.PLAY_TO_SERVER)
             .encoder((a,b)->{b.writeUtf(a.type);b.writeVarInt(a.index);b.writeVarInt(a.button);})
@@ -46,8 +46,7 @@ public class JournalUi {
         MinecraftForge.EVENT_BUS.register(this);
     }
     enum Kind { SORT, STACK, TRASH, RESTORE }
-    enum Scope { INVENTORY, BACKPACK, BOTH }
-    record Action(Kind kind,Scope scope) {}
+    record Action(Kind kind) {}
     record CurioClick(String type,int index,int button) {}
     record EquipmentClick(int row,int button) {}
     static void clickCurio(String type,int index,int button) { CHANNEL.sendToServer(new CurioClick(type,index,button)); }
@@ -119,11 +118,11 @@ public class JournalUi {
         } else return;
         player.getInventory().setChanged();menu.broadcastChanges();
     }
-    static void send(Kind kind, Scope scope) { CHANNEL.sendToServer(new Action(kind,scope)); }
+    static void send(Kind kind) { CHANNEL.sendToServer(new Action(kind)); }
     static void handle(ServerPlayer player, Action action) {
         if (player==null || !(player.containerMenu instanceof InventoryMenu || player.containerMenu instanceof BackpackContainer)
             || !player.containerMenu.stillValid(player)) return;
-        List<Slot> slots = selected(player,action.scope);
+        List<Slot> slots = selected(player);
         switch(action.kind) {
             case SORT -> sort(player,slots);
             case STACK -> quickStack(player,slots);
@@ -145,27 +144,14 @@ public class JournalUi {
         }
         player.containerMenu.broadcastChanges();
     }
-    static List<Slot> selected(ServerPlayer player,Scope scope) {
+    static List<Slot> selected(ServerPlayer player) {
         List<Slot> result=new ArrayList<>();
         AbstractContainerMenu menu=player.containerMenu;
         for(int i=0;i<menu.slots.size();i++) {
             Slot slot=menu.slots.get(i);
-            boolean inventory=menu instanceof BackpackContainer b
-                ? backpackHotbarIndex(b,i)>=0
-                : menu instanceof InventoryMenu && i>=36 && i<45;
-            boolean pack=menu instanceof BackpackContainer b&&b.isStorageInventorySlot(i);
-            if((scope!=Scope.BACKPACK&&inventory)||(scope!=Scope.INVENTORY&&pack)) result.add(slot);
+            if(menu instanceof BackpackContainer backpack && backpack.isStorageInventorySlot(i)) result.add(slot);
         }
         return result;
-    }
-    private static int backpackHotbarIndex(BackpackContainer backpack, int menuIndex) {
-        int first = backpack.getNumberOfStorageInventorySlots() + 27;
-        int beforeControls = 9 - backpack.upgradeSlots.size();
-        if (menuIndex >= first && menuIndex < first + beforeControls) return menuIndex - first;
-        int afterControls = ((JournalBackpackMenuAccess) backpack).betterjournalinventory$craftResultSlot() + 10;
-        if (menuIndex >= afterControls && menuIndex < afterControls + backpack.upgradeSlots.size())
-            return beforeControls + menuIndex - afterControls;
-        return -1;
     }
     static void sort(ServerPlayer player,List<Slot> slots) {
         List<ItemStack> items=new ArrayList<>();

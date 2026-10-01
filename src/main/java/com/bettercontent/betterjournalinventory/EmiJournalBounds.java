@@ -1,8 +1,10 @@
 package com.bettercontent.betterjournalinventory;
 
 import dev.emi.emi.config.EmiConfig;
+import dev.emi.emi.config.ButtonVisibility;
 import dev.emi.emi.config.Margins;
 import dev.emi.emi.config.SidebarSide;
+import dev.emi.emi.config.SidebarPages;
 import dev.emi.emi.config.SidebarSubpanels;
 import dev.emi.emi.config.SidebarType;
 import dev.emi.emi.api.widget.Bounds;
@@ -33,8 +35,14 @@ public final class EmiJournalBounds {
     private static int appliedColumns = -1;
     private static int appliedFavoriteRows = -1;
     private static int appliedTopMargin = -1;
+    private static int appliedBottomMargin = -1;
+    private static int appliedScreenWidth = -1;
+    private static int appliedScreenHeight = -1;
     private static List<SidebarSubpanels.Subpanel> originalSubpanels;
     private static SidebarType originalType;
+    private static ButtonVisibility originalConfigButtonVisibility;
+    private static ButtonVisibility originalTreeButtonVisibility;
+    private static List<SidebarPages.SidebarPage> originalLeftPages;
     private static int originalSearchX, originalSearchY, originalSearchWidth, originalSearchHeight;
     private static boolean originalSearchVisible = true;
     private static boolean originalSearchBordered = true;
@@ -65,6 +73,7 @@ public final class EmiJournalBounds {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void beforeRender(ScreenEvent.Render.Pre event) {
         if (!ModList.get().isLoaded("emi")) return;
+        JournalClient.refreshTheme();
         Screen screen = event.getScreen();
         if (!(screen instanceof JournalInventoryScreen || screen instanceof net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen)) return;
         if (!providerRegistered) {
@@ -91,6 +100,10 @@ public final class EmiJournalBounds {
             originalRows = EmiConfig.rightSidebarSize.values.getInt(1);
             originalColumns = EmiConfig.rightSidebarSize.values.getInt(0);
             originalSubpanels = new ArrayList<>(EmiConfig.rightSidebarSubpanels.subpanels);
+            originalLeftPages = new ArrayList<>(EmiConfig.leftSidebarPages.pages);
+            originalConfigButtonVisibility = EmiConfig.emiConfigButtonVisibility;
+            originalTreeButtonVisibility = EmiConfig.recipeTreeButtonVisibility;
+            EmiConfig.leftSidebarPages.pages = new ArrayList<>();
             var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
             originalType = panel == null ? null : panel.getType();
             if (panel != null) panel.setType(SidebarType.INDEX);
@@ -104,15 +117,32 @@ public final class EmiJournalBounds {
             }
         }
         int right = JournalClient.emiRightInset(screen);
-        int topMargin = JournalClient.compact(screen) || JournalClient.panelHeight(screen) > 600 ? searchY(screen) + 18 : 0;
-        int usableTop = Math.max(topMargin, searchY(screen) + 18);
-        int rows = Math.max(4, (screen.height - usableTop - original.bottom() - 28) / 18);
+        EmiConfig.emiConfigButtonVisibility = JournalClient.showEmi(screen) ? ButtonVisibility.SHOWN : ButtonVisibility.HIDDEN;
+        EmiConfig.recipeTreeButtonVisibility = JournalClient.showEmi(screen) ? ButtonVisibility.SHOWN : ButtonVisibility.HIDDEN;
+        // Use the actual journal interior on every aspect ratio. EMI's own
+        // navigation is positioned separately in the header below.
+        // EMI's screen exclusion already reserves its header above the Index.
+        // Keep the additional margin small so the first ingredient row follows search.
+        int topMargin = JournalClient.compact(screen)
+            ? JournalClient.panelTop(screen) + 44
+            : Math.max(4, JournalClient.panelTop(screen) - 3);
+        var currentPanel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
+        if (appliedScreenWidth == screen.width && appliedScreenHeight == screen.height &&
+                currentPanel != null && currentPanel.space != null) {
+            // EMI may reserve a different number of rows above the Index as
+            // the GUI scale or other sidebar exclusions change. Follow the
+            // actual native grid position instead of assuming a fixed offset.
+            int targetGridY = searchY(screen) + 37;
+            int correction = Math.max(-18, Math.min(18, targetGridY - currentPanel.space.ty));
+            topMargin = Math.max(4, Math.min(screen.height / 2, appliedTopMargin + correction));
+        }
+        int bottomMargin = Math.max(0, screen.height - (JournalClient.panelTop(screen) + JournalClient.panelHeight(screen) - 8));
+        int totalRows = Math.max(2, (screen.height - topMargin - bottomMargin - 18) / 18);
         int columns = JournalClient.emiContentWidth(screen) / 18;
-        int favoriteRows = Math.max(1, rows / 4);
-        if (right != appliedRight || rows != appliedRows || columns != appliedColumns || favoriteRows != appliedFavoriteRows || topMargin != appliedTopMargin) {
-            // Compact and tall pages need a top inset to keep native rows inside
-            // the border. Other pages let EMI place its Index below search.
-            EmiConfig.rightSidebarMargins = new Margins(topMargin, right, original.bottom(), original.left());
+        int favoriteRows = Math.max(1, totalRows / 4);
+        int rows = totalRows;
+        if (right != appliedRight || rows != appliedRows || columns != appliedColumns || favoriteRows != appliedFavoriteRows || topMargin != appliedTopMargin || bottomMargin != appliedBottomMargin) {
+            EmiConfig.rightSidebarMargins = new Margins(topMargin, right, bottomMargin, original.left());
             EmiConfig.rightSidebarSize.values.set(0, columns);
             EmiConfig.rightSidebarSize.values.set(1, rows);
             // The native empty row reserves a journal label above Favorites.
@@ -124,7 +154,26 @@ public final class EmiJournalBounds {
             appliedColumns = columns;
             appliedFavoriteRows = favoriteRows;
             appliedTopMargin = topMargin;
+            appliedBottomMargin = bottomMargin;
+            appliedScreenWidth = screen.width;
+            appliedScreenHeight = screen.height;
             EmiScreenManager.forceRecalculate();
+        }
+        var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
+        if (panel != null && JournalClient.showEmi(screen)) {
+            int controlsY = JournalClient.panelTop(screen) + 7;
+            int rightEdge = JournalClient.emiContentX(screen) + JournalClient.emiContentWidth(screen);
+            panel.pageLeft.setX(rightEdge - 54); panel.pageLeft.setY(controlsY);
+            panel.pageRight.setX(rightEdge - 36); panel.pageRight.setY(controlsY);
+            panel.cycle.setX(rightEdge - 18); panel.cycle.setY(controlsY);
+            if (EmiScreenManager.emi != null) {
+                EmiScreenManager.emi.setX(rightEdge - 90);
+                EmiScreenManager.emi.setY(controlsY);
+            }
+            if (EmiScreenManager.tree != null) {
+                EmiScreenManager.tree.setX(rightEdge - 72);
+                EmiScreenManager.tree.setY(controlsY);
+            }
         }
         if (EmiScreenManager.search != null) {
             var search = EmiScreenManager.search;
@@ -158,6 +207,9 @@ public final class EmiJournalBounds {
     private static void restore() {
         EmiConfig.rightSidebarMargins = original;
         EmiConfig.rightSidebarSubpanels.subpanels = originalSubpanels;
+        EmiConfig.leftSidebarPages.pages = originalLeftPages;
+        EmiConfig.emiConfigButtonVisibility = originalConfigButtonVisibility;
+        EmiConfig.recipeTreeButtonVisibility = originalTreeButtonVisibility;
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
         if (panel != null && originalType != null) panel.setType(originalType);
         if (EmiScreenManager.search != null) {
@@ -178,7 +230,13 @@ public final class EmiJournalBounds {
         appliedColumns = -1;
         appliedFavoriteRows = -1;
         appliedTopMargin = -1;
+        appliedBottomMargin = -1;
+        appliedScreenWidth = -1;
+        appliedScreenHeight = -1;
         originalSubpanels = null;
+        originalLeftPages = null;
+        originalConfigButtonVisibility = null;
+        originalTreeButtonVisibility = null;
         originalType = null;
         EmiScreenManager.forceRecalculate();
     }

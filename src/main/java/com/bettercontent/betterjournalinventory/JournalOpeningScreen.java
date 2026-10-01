@@ -10,11 +10,13 @@ public final class JournalOpeningScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        JournalClient.refreshTheme();
         renderBackground(graphics);
         int x = width / 2 - 105, y = height / 2 - 25;
-        graphics.fill(x, y, x + 210, y + 50, 0xffeadfc5);
-        graphics.fill(x, y, x + 210, y + 2, 0xffa88d5f);
-        graphics.drawCenteredString(font, "JOURNAL / OPENING BACKPACK", width / 2, y + 19, 0xff254637);
+        graphics.fill(x, y, x + 210, y + 50, JournalClient.PAPER);
+        graphics.fill(x, y, x + 210, y + 2, JournalClient.RULE);
+        String title = "JOURNAL / OPENING BACKPACK";
+        graphics.drawString(font, title, width / 2 - font.width(title) / 2, y + 19, JournalClient.INK, false);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

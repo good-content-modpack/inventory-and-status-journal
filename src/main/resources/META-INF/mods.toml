@@ -15,6 +15,12 @@ versionRange="[47.4.22,)"
 ordering="NONE"
 side="BOTH"
 [[dependencies.better_journal_inventory]]
+modId="better_gameplay_notices"
+mandatory=true
+versionRange="[1.0.0,)"
+ordering="AFTER"
+side="CLIENT"
+[[dependencies.better_journal_inventory]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.20.1,1.21)"

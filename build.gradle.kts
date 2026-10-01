@@ -36,6 +36,7 @@ dependencies {
         ownedJar("better-survival-physiology", "better-survival-physiology-0.1.1.jar"),
         ownedJar("better-deaths-door", "better-deaths-door-1.0.0.jar"),
         ownedJar("better-compat-fixes", "better-compat-fixes-0.1.9.jar"),
+        ownedJar("better-gameplay-notices", "better-gameplay-notices-1.0.0.jar"),
     ))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
 }

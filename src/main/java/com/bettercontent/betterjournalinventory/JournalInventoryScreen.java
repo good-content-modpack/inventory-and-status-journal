@@ -10,10 +10,10 @@ import net.minecraft.world.inventory.Slot;
 
 /** The journal keeps the real crafting, armor, offhand and hotbar menu slots interactive. */
 public final class JournalInventoryScreen extends AbstractContainerScreen<net.minecraft.world.inventory.InventoryMenu> {
-    private static final int BORDER = 0xffa48657;
-    private static final int PAPER = 0xffefe3c4;
-    private static final int SLOT = 0xfff9efd7;
-    private static final int INK = 0xff254637;
+    private static int BORDER = 0xffa48657;
+    private static int PAPER = 0xffefe3c4;
+    private static int SLOT = 0xfff9efd7;
+    private static int INK = 0xff254637;
     private int backpackScrollRows;
 
     public JournalInventoryScreen(Player player) {
@@ -26,7 +26,7 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
         imageWidth = JournalClient.centerWidth(this);
         imageHeight = JournalClient.centerLayout(this).height();
         super.init();
-        topPos = JournalClient.panelTop(this);
+        topPos = JournalClient.centerTop(this);
         var layout = JournalClient.centerLayout(this);
         int hotbarX = hotbarX();
         for (int i = 0; i < menu.slots.size(); i++) {
@@ -49,6 +49,9 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        JournalClient.refreshTheme();
+        BORDER = JournalClient.RULE; PAPER = JournalClient.PAPER;
+        SLOT = JournalClient.FIELD; INK = JournalClient.INK;
         if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;
         int x = leftPos, y = topPos;
         var layout = JournalClient.centerLayout(this);
@@ -66,7 +69,8 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
             Slot slot = menu.slots.get(i);
             int sx = x + slot.x - 1, sy = y + slot.y - 1;
             graphics.fill(sx, sy, sx + 18, sy + 18, BORDER);
-            graphics.fill(sx + 2, sy + 2, sx + 16, sy + 16, SLOT);
+            graphics.fill(sx + 2, sy + 2, sx + 16, sy + 16,
+                i >= 5 && i <= 8 || i == 45 ? JournalClient.equipmentSlotFill() : SLOT);
         }
     }
 
