@@ -56,6 +56,12 @@ public final class EmiJournalBounds {
             JournalClient.panelTop(screen) + JournalClient.panelHeight(screen) - 30;
     }
 
+    static int favoritesHeaderY(Screen screen) {
+        var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
+        return panel != null && panel.getSpaces() != null && panel.getSpaces().size() >= 3 ? panel.getSpaces().get(1).ty :
+            favoritesY(screen) - 21;
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void beforeRender(ScreenEvent.Render.Pre event) {
         if (!ModList.get().isLoaded("emi")) return;
@@ -125,9 +131,9 @@ public final class EmiJournalBounds {
             search.setVisible(JournalClient.showEmi(screen));
             if (!JournalClient.showEmi(screen)) return;
             search.setX(JournalClient.emiContentX(screen) + 4);
-            search.setY(searchY(screen));
+            search.setY(searchY(screen) + 4);
             search.setWidth(JournalClient.emiContentWidth(screen) - 8);
-            search.setHeight(16);
+            search.setHeight(12);
             search.setBordered(false);
             search.setTextColor(JournalClient.INK);
         }

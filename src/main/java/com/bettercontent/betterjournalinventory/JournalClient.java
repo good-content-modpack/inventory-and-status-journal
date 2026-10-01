@@ -14,6 +14,8 @@ import com.bettercontent.bettersurvivalphysiology.client.ClientMetabolicState;
 import com.bettercontent.bettersurvivalphysiology.presentation.AspectIdentity;
 import com.bettercontent.bettersurvivalphysiology.presentation.DietBenefits;
 import com.bettercontent.bettersurvivalphysiology.metabolism.MetabolicMath;
+import dev.emi.emi.config.SidebarSide;
+import dev.emi.emi.screen.EmiScreenManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -235,13 +237,10 @@ public final class JournalClient {
             int contentX = emiContentX(screen), contentRight = contentX + emiContentWidth(screen);
             if (ModList.get().isLoaded("emi")) {
                 int searchY = EmiJournalBounds.searchY(screen);
-                int favoritesY = EmiJournalBounds.favoritesY(screen);
-                g.fill(contentX, searchY - 1, contentRight, searchY + 17, FIELD);
-                g.fill(contentX, searchY - 1, contentRight, searchY, RULE);
+                g.fill(contentX, searchY, contentRight, searchY + 17, FIELD);
+                g.fill(contentX, searchY, contentRight, searchY + 1, RULE);
                 int headerY = EmiJournalBounds.indexHeaderY(screen);
                 g.fill(contentX, headerY, contentRight, headerY + 18, GREEN);
-                g.fill(contentX, favoritesY - 3, contentRight, favoritesY - 2, RULE);
-                g.drawString(mc.font, "FAVORITES", contentX, favoritesY - 13, INK, false);
             }
             g.drawString(mc.font, "INDEX / EMI", contentX, l.y() + 9, INK, false);
         }
@@ -271,14 +270,44 @@ public final class JournalClient {
         }
     }
     private static void renderEmiNavigation(GuiGraphics g, Minecraft mc, Screen screen) {
-        int x = emiContentX(screen), y = EmiJournalBounds.indexHeaderY(screen);
-        int right = x + emiContentWidth(screen) - 16;
-        for (int buttonX : new int[]{x, right}) {
-            g.fill(buttonX, y, buttonX + 16, y + 16, RULE);
-            g.fill(buttonX + 2, y + 2, buttonX + 14, y + 14, FIELD);
+        var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
+        if (panel == null || panel.space == null) return;
+        int contentX = emiContentX(screen), contentRight = contentX + emiContentWidth(screen);
+        int sectionY = EmiJournalBounds.favoritesHeaderY(screen);
+        int favoritesY = EmiJournalBounds.favoritesY(screen);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 250);
+        // EMI draws dotted rules at both sides of its empty subpanel. Replace
+        // them with a single journal rule above the Favorites heading.
+        g.fill(contentX, sectionY - 3, contentRight, sectionY + 3, PAPER);
+        g.fill(contentX, sectionY - 1, contentRight, sectionY, RULE);
+        g.fill(contentX, favoritesY - 3, contentRight, favoritesY + 1, PAPER);
+        g.drawString(mc.font, "FAVORITES", contentX, favoritesY - 13, INK, false);
+        var search = EmiScreenManager.search;
+        if (search != null && search.getValue().isEmpty() && !search.isFocused()) {
+            int searchY = EmiJournalBounds.searchY(screen);
+            g.fill(contentX + 2, searchY + 1, contentRight - 2, searchY + 16, FIELD);
+            g.drawString(mc.font, Component.translatable("emi.search"), search.getX(), search.getY(), INK, false);
         }
-        g.drawCenteredString(mc.font, "<", x + 8, y + 4, INK);
-        g.drawCenteredString(mc.font, ">", right + 8, y + 4, INK);
+        journalEmiButton(g, panel.pageLeft.getX(), panel.pageLeft.getY(), "<", panel.page > 0);
+        boolean nextPage = panel.space.pageSize > 0 &&
+            panel.page < (panel.space.getStacks().size() - 1) / panel.space.pageSize;
+        journalEmiButton(g, panel.pageRight.getX(), panel.pageRight.getY(), ">", nextPage);
+        int cx = panel.cycle.getX(), cy = panel.cycle.getY();
+        g.fill(cx, cy, cx + 16, cy + 16, RULE);
+        g.fill(cx + 1, cy + 1, cx + 15, cy + 15, FIELD);
+        g.fill(cx + 4, cy + 3, cx + 9, cy + 4, INK);
+        g.fill(cx + 3, cy + 4, cx + 4, cy + 9, INK);
+        g.fill(cx + 9, cy + 4, cx + 10, cy + 9, INK);
+        g.fill(cx + 4, cy + 9, cx + 9, cy + 10, INK);
+        g.fill(cx + 9, cy + 9, cx + 11, cy + 11, INK);
+        g.fill(cx + 11, cy + 11, cx + 13, cy + 13, INK);
+        g.pose().popPose();
+    }
+    private static void journalEmiButton(GuiGraphics g, int x, int y, String symbol, boolean enabled) {
+        g.fill(x, y, x + 16, y + 16, RULE);
+        g.fill(x + 1, y + 1, x + 15, y + 15, FIELD);
+        g.drawCenteredString(Minecraft.getInstance().font, symbol, x + 8, y + 4, enabled ? INK : 0xff8f8775);
     }
     private static void renderTabs(GuiGraphics g, Minecraft mc, Screen screen) {
         String[] names = shortPanel(screen) ? new String[]{"INVENTORY", "RECORD", "EMI", "TOOLS"} :
