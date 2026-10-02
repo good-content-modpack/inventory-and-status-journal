@@ -1,5 +1,6 @@
 package com.bettercontent.betterjournalinventory.mixin;
 
+import com.bettercontent.gameplaynotices.BetterUiTheme;
 import com.google.common.collect.ImmutableList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -23,8 +24,8 @@ public abstract class CreateWorldTabBarMixin {
     private void betterjournalinventory$renderPaperHeader(GuiGraphics graphics, int mouseX, int mouseY,
                                                            float partialTick, CallbackInfo ci) {
         if (!(Minecraft.getInstance().screen instanceof CreateWorldScreen)) return;
-        graphics.fill(0, 0, width, 24, 0xffede0c1);
-        graphics.fill(0, 22, width, 24, 0xff9b8155);
+        graphics.fill(0, 0, width, 24, BetterUiTheme.color(0xffede0c1, 0xff182b26));
+        graphics.fill(0, 22, width, 24, BetterUiTheme.color(0xff9b8155, 0xffa08055));
         for (TabButton button : tabButtons) button.render(graphics, mouseX, mouseY, partialTick);
         ci.cancel();
     }

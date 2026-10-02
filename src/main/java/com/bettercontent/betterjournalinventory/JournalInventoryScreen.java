@@ -33,10 +33,10 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
             Slot slot = menu.slots.get(i);
             int x = -2000, y = -2000;
             if (JournalClient.showInventory(this)) {
-                if (i == 0) { x = 78; y = layout.craftY() + 10; }
-                else if (i >= 1 && i <= 4) { x = 18 + ((i - 1) % 2) * 20; y = layout.craftY() + ((i - 1) / 2) * 20; }
+                if (i == 0) { x = JournalClient.equipmentCraftX(imageWidth) + 40; y = layout.craftY() + 10; }
+                else if (i >= 1 && i <= 4) { x = JournalClient.equipmentCraftX(imageWidth) + ((i - 1) % 2) * 20; y = layout.craftY() + ((i - 1) / 2) * 20; }
                 else if (i >= 5 && i <= 8) {
-                    x = imageWidth - 58 + ((i - 5) % 2) * 20;
+                    x = JournalClient.equipmentArmorX(imageWidth) + ((i - 5) % 2) * 20;
                     y = layout.craftY() + ((i - 5) / 2) * 20;
                 }
                 else if (i >= 36 && i <= 44) { x = hotbarX + (i - 36) * 20; y = layout.hotbarY(); }
@@ -81,8 +81,8 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
         if (JournalClient.showTools(this)) return;
         var layout = JournalClient.centerLayout(this);
         graphics.drawString(font, "HOTBAR", hotbarX(), layout.hotbarY() - 13, INK, false);
-        graphics.drawString(font, "CRAFT", 18, layout.craftY() - 13, INK, false);
-        graphics.drawString(font, "ARMOR", imageWidth - 58, layout.craftY() - 13, INK, false);
+        graphics.drawString(font, "CRAFT", JournalClient.equipmentCraftX(imageWidth), layout.craftY() - 13, INK, false);
+        graphics.drawString(font, "ARMOR", JournalClient.equipmentArmorX(imageWidth), layout.craftY() - 13, INK, false);
     }
 
     @Override

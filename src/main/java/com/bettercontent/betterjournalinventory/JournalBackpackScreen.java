@@ -6,7 +6,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.ClickType;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen;
@@ -20,6 +22,13 @@ public final class JournalBackpackScreen extends BackpackScreen {
     private static int PAPER = 0xffefe3c4;
     private static int SLOT = 0xfff9efd7;
     private static int INK = 0xff254637;
+    private static final ResourceLocation[] ARMOR_ICONS = {
+        new ResourceLocation("item/empty_armor_slot_helmet"),
+        new ResourceLocation("item/empty_armor_slot_chestplate"),
+        new ResourceLocation("item/empty_armor_slot_leggings"),
+        new ResourceLocation("item/empty_armor_slot_boots")
+    };
+    private static final ResourceLocation OFFHAND_ICON = new ResourceLocation("item/empty_armor_slot_shield");
     private int storageScrollRows;
 
     public JournalBackpackScreen(BackpackContainer menu, Inventory inventory, Component title) {
@@ -102,15 +111,15 @@ public final class JournalBackpackScreen extends BackpackScreen {
                 }
             } else if (additions().betterjournalinventory$isUnified()) {
                 int result = additions().betterjournalinventory$craftResultSlot();
-                if (i == result) { x = 78; y = layout.craftY() + 10; }
+                if (i == result) { x = JournalClient.equipmentCraftX(imageWidth) + 40; y = layout.craftY() + 10; }
                 else if (i >= result + 1 && i <= result + 4) {
                     int input = i - result - 1;
-                    x = 18 + input % 2 * 20;
+                    x = JournalClient.equipmentCraftX(imageWidth) + input % 2 * 20;
                     y = layout.craftY() + input / 2 * 20;
                 } else if (i >= additions().betterjournalinventory$armorStart()
                     && i < additions().betterjournalinventory$armorStart() + 4) {
                     int armor = i - additions().betterjournalinventory$armorStart();
-                    x = imageWidth - 58 + armor % 2 * 20;
+                    x = JournalClient.equipmentArmorX(imageWidth) + armor % 2 * 20;
                     y = layout.craftY() + armor / 2 * 20;
                 } else if (i == additions().betterjournalinventory$offhandSlot()) {
                     x = hotbarX() + 193;
@@ -208,9 +217,19 @@ public final class JournalBackpackScreen extends BackpackScreen {
             if (slot.x < 0 || slot.y < 0) continue;
             int sx = leftPos + slot.x - 1, sy = topPos + slot.y - 1;
             graphics.fill(sx, sy, sx + 18, sy + 18, BORDER);
-            int fill = slot.x >= imageWidth - 78 && slot.y >= layout.hotbarY() &&
-                slot.y < layout.craftY() + 40 ? JournalClient.equipmentSlotFill() : SLOT;
+            boolean armor = slot.x >= JournalClient.equipmentArmorX(imageWidth)
+                && slot.x < JournalClient.equipmentArmorX(imageWidth) + 40
+                && slot.y >= layout.craftY() && slot.y < layout.craftY() + 40;
+            boolean offhand = slot.x == hotbarX() + 193 && slot.y == layout.hotbarY();
+            int fill = armor || offhand ? JournalClient.equipmentSlotFill() : SLOT;
             graphics.fill(sx + 2, sy + 2, sx + 16, sy + 16, fill);
+            if (!slot.hasItem() && (armor || offhand)) {
+                int armorIndex = (slot.y - layout.craftY()) / 20 * 2
+                    + (slot.x - JournalClient.equipmentArmorX(imageWidth)) / 20;
+                ResourceLocation icon = offhand ? OFFHAND_ICON : ARMOR_ICONS[armorIndex];
+                graphics.blit(leftPos + slot.x, topPos + slot.y, 0, 16, 16,
+                    minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(icon));
+            }
         }
         for (Slot slot : menu.upgradeSlots) {
             if (slot.x < 0 || slot.y < 0) continue;
@@ -232,8 +251,8 @@ public final class JournalBackpackScreen extends BackpackScreen {
             imageWidth - 38, layout.storageY() - 15, INK, false);
         if (!menu.upgradeSlots.isEmpty()) graphics.drawString(font, "UPGRADES", 16, layout.upgradeY() - 13, INK, false);
         graphics.drawString(font, "HOTBAR", hotbarX(), layout.hotbarY() - 13, INK, false);
-        graphics.drawString(font, "CRAFT", 18, layout.craftY() - 13, INK, false);
-        graphics.drawString(font, "ARMOR", imageWidth - 58, layout.craftY() - 13, INK, false);
+        graphics.drawString(font, "CRAFT", JournalClient.equipmentCraftX(imageWidth), layout.craftY() - 13, INK, false);
+        graphics.drawString(font, "ARMOR", JournalClient.equipmentArmorX(imageWidth), layout.craftY() - 13, INK, false);
     }
 
     @Override

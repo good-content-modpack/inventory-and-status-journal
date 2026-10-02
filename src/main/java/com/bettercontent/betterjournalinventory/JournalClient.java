@@ -122,6 +122,9 @@ public final class JournalClient {
                         int storageY, int upgradeY, int hotbarY, int craftY, int curiosY, int actionY) {
         boolean storageScrolls() { return visibleStorageRows < storageRows; }
     }
+    static int equipmentCraftX(int width) { return (width - 190) / 2; }
+    static int equipmentArmorX(int width) { return equipmentCraftX(width) + 65; }
+    static int equipmentCuriosX(int width) { return equipmentArmorX(width) + 45; }
     static CenterLayout centerLayout(Screen screen) {
         int storage = 0, upgrades = 0;
         if (screen instanceof JournalBackpackScreen bag) {
@@ -136,13 +139,14 @@ public final class JournalClient {
     }
     static CenterLayout centerLayout(Screen screen, int storage, int upgrades) {
         int columns = Math.max(10, (centerWidth(screen) - 16) / 20);
+        boolean hasBag = screen instanceof JournalBackpackScreen || storage > 0;
         int storageRows = (storage + columns - 1) / columns;
         int upgradeRows = (upgrades + columns - 1) / columns;
         var player = Minecraft.getInstance().player;
         int curios = player == null ? 12 : curioCells(Minecraft.getInstance()).size();
-        int curioRows = Math.max(1, (curios + columns - 1) / columns);
+        int equipmentRows = Math.max(2, (curios + 3) / 4);
         int fixed = 25 + (storageRows > 0 ? 19 : 0) + (upgradeRows > 0 ? 25 + upgradeRows * 20 : 0)
-            + 41 + 61 + 21 + curioRows * 20 + 48;
+            + 41 + 21 + equipmentRows * 20 + (hasBag ? 48 : 26);
         int minimum = fixed + (storageRows > 0 ? 20 : 0);
         int visible = storageRows == 0 ? 0 : Math.max(1, Math.min(storageRows, (panelHeight(screen) - fixed) / 20));
         int cursor = 25;
@@ -151,10 +155,11 @@ public final class JournalClient {
         int upgradeY = 0;
         if (upgradeRows > 0) { upgradeY = cursor + 17; cursor = upgradeY + upgradeRows * 20 + 8; }
         int hotbarY = cursor + 13; cursor = hotbarY + 28;
-        int craftY = cursor + 13; cursor = craftY + 48;
-        int curiosY = cursor + 13; cursor = curiosY + curioRows * 20 + 8;
+        int craftY = cursor + 13;
+        int curiosY = craftY;
+        cursor = craftY + equipmentRows * 20 + 8;
         int actionY = cursor;
-        return new CenterLayout(Math.min(panelHeight(screen), actionY + 48), minimum, columns, storageRows, visible,
+        return new CenterLayout(Math.min(panelHeight(screen), actionY + (hasBag ? 48 : 26)), minimum, columns, storageRows, visible,
             storageY, upgradeY, hotbarY, craftY, curiosY, actionY);
     }
     static int emiRightInset(Screen screen) {
@@ -272,7 +277,8 @@ public final class JournalClient {
         if (showEmi(screen) && ModList.get().isLoaded("emi")) renderEmiNavigation(g, mc, screen);
         if (!backpack(screen) || screen instanceof JournalBackpackScreen) {
             if (showInventory(screen) && !shortPanel(screen) || showTools(screen)) {
-                g.drawString(mc.font, "CURIOS", l.centerX() + 12, centerTop(screen) + centerLayout(screen).curiosY() - 13, INK, false);
+                g.drawString(mc.font, "CURIOS", l.centerX() + equipmentCuriosX(l.centerWidth()),
+                    centerTop(screen) + centerLayout(screen).curiosY() - 13, INK, false);
                 renderCurios(g, mc, l);
                 renderCurioTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
             }
@@ -552,8 +558,8 @@ public final class JournalClient {
     }
     private static void renderCurios(GuiGraphics g, Minecraft mc, Layout l) {
         List<CurioCell> cells = curioCells(mc);
-        int columns = Math.max(10, (l.centerWidth() - 16) / 20);
-        int startX = l.centerX() + (l.centerWidth() - columns * 20) / 2 + 1;
+        int columns = 4;
+        int startX = l.centerX() + equipmentCuriosX(l.centerWidth());
         for (CurioCell cell : cells) {
             int x = startX + (cell.order() % columns) * 20, y = centerTop(mc.screen) + centerLayout(mc.screen).curiosY() + (cell.order() / columns) * 20;
             g.fill(x, y, x + 16, y + 16,
@@ -574,8 +580,8 @@ public final class JournalClient {
     }
     private static int curioIndex(Layout l, double mx, double my, Minecraft mc) {
         List<CurioCell> cells = curioCells(mc);
-        int columns = Math.max(10, (l.centerWidth() - 16) / 20);
-        int startX = l.centerX() + (l.centerWidth() - columns * 20) / 2 + 1;
+        int columns = 4;
+        int startX = l.centerX() + equipmentCuriosX(l.centerWidth());
         for (int i = 0; i < cells.size(); i++) {
             int x = startX + (i % columns) * 20, y = centerTop(mc.screen) + centerLayout(mc.screen).curiosY() + (i / columns) * 20;
             if (mx >= x && mx < x + 16 && my >= y && my < y + 16) return i;
@@ -599,8 +605,8 @@ public final class JournalClient {
         if (hasBag) {
             actions.add(new Action("SORT", x, y, 99, 18, () -> JournalUi.send(JournalUi.Kind.SORT)));
             actions.add(new Action("STACK", x + 103, y, 99, 18, () -> JournalUi.send(JournalUi.Kind.STACK)));
+            y += 22;
         }
-        y += 22;
         actions.add(new Action("TRASH CURSOR", x, y, 119, 18, () -> JournalUi.send(JournalUi.Kind.TRASH)));
         actions.add(new Action("UNDO", x + 123, y, 79, 18, () -> JournalUi.send(JournalUi.Kind.RESTORE)));
         return actions;
