@@ -1,6 +1,10 @@
 package com.bettercontent.betterjournalinventory;
 
 import com.bettercontent.betterjournalinventory.mixin.SlotPositionAccessor;
+import com.bettercontent.betterdeathsdoor.client.ClientRevivalInput;
+import com.bettercontent.betterdeathsdoor.network.BodyActionPacket;
+import com.bettercontent.betterdeathsdoor.network.RevivalNetwork;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -45,6 +49,15 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
             ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
+        ClientRevivalInput.openOwnBody();
+    }
+
+    @Override
+    public void removed() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.getConnection() != null)
+            RevivalNetwork.CHANNEL.sendToServer(new BodyActionPacket(mc.player.getUUID(), BodyActionPacket.CLOSE));
+        super.removed();
     }
 
     @Override

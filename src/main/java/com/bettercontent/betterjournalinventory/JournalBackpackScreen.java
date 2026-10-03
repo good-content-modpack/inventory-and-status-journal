@@ -2,6 +2,10 @@ package com.bettercontent.betterjournalinventory;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.bettercontent.betterjournalinventory.mixin.SlotPositionAccessor;
+import com.bettercontent.betterdeathsdoor.client.ClientRevivalInput;
+import com.bettercontent.betterdeathsdoor.network.BodyActionPacket;
+import com.bettercontent.betterdeathsdoor.network.RevivalNetwork;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
@@ -65,6 +69,15 @@ public final class JournalBackpackScreen extends BackpackScreen {
         leftPos = (width - imageWidth) / 2;
         topPos = JournalClient.centerTop(this);
         positionSlots();
+        ClientRevivalInput.openOwnBody();
+    }
+
+    @Override
+    public void removed() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.getConnection() != null)
+            RevivalNetwork.CHANNEL.sendToServer(new BodyActionPacket(mc.player.getUUID(), BodyActionPacket.CLOSE));
+        super.removed();
     }
 
     private JournalClient.CenterLayout layout() { return JournalClient.centerLayout(this); }
