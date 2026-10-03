@@ -15,9 +15,18 @@ import net.minecraftforge.fml.common.Mod;
 public final class TitleJournalLayout {
     private TitleJournalLayout() {}
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void afterInit(ScreenEvent.Init.Post event) {
+        if (event.getScreen() instanceof TitleScreen screen) placeButtons(screen);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void beforeRender(ScreenEvent.Render.Pre event) {
-        if (!(event.getScreen() instanceof TitleScreen screen) || !ModList.get().isLoaded("fancymenu")) return;
+        if (event.getScreen() instanceof TitleScreen screen) placeButtons(screen);
+    }
+
+    private static void placeButtons(TitleScreen screen) {
+        if (!ModList.get().isLoaded("fancymenu")) return;
         var layer = ScreenCustomizationLayerHandler.getLayerOfScreen(screen);
         if (layer == null) return;
         double scale = Math.max(screen.width / 1440.0, screen.height / 900.0);

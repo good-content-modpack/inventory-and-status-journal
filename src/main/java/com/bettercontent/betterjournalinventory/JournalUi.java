@@ -1,5 +1,6 @@
 package com.bettercontent.betterjournalinventory;
 
+import com.bettercontent.bettercompatfixes.compat.CuriosSlotPolicy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -17,6 +18,7 @@ import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
@@ -31,6 +33,7 @@ public class JournalUi {
     static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID,"actions"),()->"2","2"::equals,"2"::equals);
     static final Map<UUID, ItemStack> TRASH = new HashMap<>();
     public JournalUi() {
+        JournalSounds.SOUNDS.register(FMLJavaModLoadingContext.get().getModEventBus());
         CHANNEL.messageBuilder(Action.class,0,NetworkDirection.PLAY_TO_SERVER)
             .encoder((a,b)->b.writeEnum(a.kind))
             .decoder(b->new Action(b.readEnum(Kind.class)))
@@ -67,6 +70,7 @@ public class JournalUi {
             if (!slot.allowModification(player)) return;
             ItemStack held=menu.getCarried();
             ItemStack present=slot.getItem();
+            if (!held.isEmpty() && !CuriosSlotPolicy.valid(click.type, held)) return;
             if (held.isEmpty()) {
                 if (present.isEmpty()||!slot.mayPickup(player)) return;
                 int amount=click.button==0?present.getCount():(present.getCount()+1)/2;

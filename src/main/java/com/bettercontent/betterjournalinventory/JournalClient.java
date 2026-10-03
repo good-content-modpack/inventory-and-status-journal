@@ -233,7 +233,8 @@ public final class JournalClient {
     @SubscribeEvent public static void init(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
         if (owned(screen) && pendingSound && !(screen instanceof JournalOpeningScreen)) {
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 0.92f, 0.28f));
+            var sound = screen instanceof BackpackScreen ? JournalSounds.BACKPACK_RUSTLE.get() : SoundEvents.BOOK_PAGE_TURN;
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0f, screen instanceof BackpackScreen ? 0.42f : 0.28f));
             pendingSound = false;
         }
     }
@@ -390,7 +391,7 @@ public final class JournalClient {
         g.drawString(mc.font, "RECORD", x, l.y() + 9, INK, false);
         divider(g, l, l.y() + 25);
         g.fill(x, l.y() + 30, x + l.innerWidth(), l.y() + 136, FIELD);
-        g.drawString(mc.font, "RPG STATS", x + 4, l.y() + 34, INK, false);
+        g.drawString(mc.font, "ATTRIBUTES", x + 4, l.y() + 34, INK, false);
         var stats = ClientCache.INSTANCE.getStats();
         g.drawString(mc.font, "Points " + stats.getUnspent() + " / Peak " + stats.getLifePeak(), x + 4, l.y() + 47, MUTED, false);
         renderStats(g, mc, l);
@@ -436,14 +437,13 @@ public final class JournalClient {
             String name = Component.translatable(def.getNameKey()).getString();
             int points = stats.getAllocations().getOrDefault(def.getId(), 0);
             int color = readableBadgeColor(def.getColor());
-            String shortName = name.replaceAll("[^\\p{L}\\p{N}]", "").toUpperCase(java.util.Locale.ROOT);
-            shortName = shortName.substring(0, Math.min(3, shortName.length()));
-            g.fill(x, y - 1, x + 27, y + 11, 0xff20342d);
-            g.fill(x, y - 1, x + 27, y, RULE);
-            g.drawString(mc.font, shortName, x + 3, y + 1, color, false);
-            g.drawString(mc.font, Integer.toString(points), x + 31, y + 1, INK, false);
+            int halfWidth = l.innerWidth() / 2;
+            g.fill(x, y + 2, x + 5, y + 8, color);
+            g.drawString(mc.font, name, x + 9, y + 1, INK, false);
+            String value = Integer.toString(points);
+            g.drawString(mc.font, value, x + halfWidth - 8 - mc.font.width(value), y + 1, INK, false);
         }
-        if (defs.isEmpty()) g.drawString(mc.font, "Stats syncing...", l.contentX() + 5, l.y() + 63, MUTED, false);
+        if (defs.isEmpty()) g.drawString(mc.font, "Attributes syncing...", l.contentX() + 5, l.y() + 63, MUTED, false);
     }
     private static int readableBadgeColor(int rgb) {
         int red = (rgb >>> 16) & 255, green = (rgb >>> 8) & 255, blue = rgb & 255;
