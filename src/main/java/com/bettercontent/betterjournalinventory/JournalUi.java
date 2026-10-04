@@ -41,6 +41,7 @@ public class JournalUi {
     private static final Map<UUID, Long> BAG_REVISIONS = new HashMap<>();
     private static final Map<UUID, Long> LAST_BAG_ACTION = new HashMap<>();
     private static final Map<UUID, String> LAST_BAG_STATE = new HashMap<>();
+    private static final Set<UUID> OPEN_BAG_SESSIONS = new HashSet<>();
     public JournalUi() {
         JournalSounds.SOUNDS.register(FMLJavaModLoadingContext.get().getModEventBus());
         CHANNEL.messageBuilder(Action.class,0,NetworkDirection.PLAY_TO_SERVER)
@@ -69,7 +70,7 @@ public class JournalUi {
         CHANNEL.messageBuilder(BagSyncRequest.class,5,NetworkDirection.PLAY_TO_SERVER)
             .encoder((a,b)->{})
             .decoder(b->new BagSyncRequest())
-            .consumerMainThread((a,c)->{c.get().enqueueWork(()->syncBag(c.get().getSender()));c.get().setPacketHandled(true);}).add();
+            .consumerMainThread((a,c)->{c.get().enqueueWork(()->openBag(c.get().getSender()));c.get().setPacketHandled(true);}).add();
         CHANNEL.messageBuilder(BagTransfer.class,6,NetworkDirection.PLAY_TO_SERVER)
             .encoder((a,b)->{b.writeVarInt(a.menuId);b.writeUUID(a.backpackId);b.writeLong(a.revision);
                 b.writeLong(a.sequence);b.writeBoolean(a.intoBag);b.writeVarInt(a.slot);})
@@ -89,6 +90,10 @@ public class JournalUi {
                 b.writeLong(a.sequence);b.writeVarInt(a.button);b.writeVarIntArray(a.slots);})
             .decoder(b->new BagDrag(b.readVarInt(),b.readUUID(),b.readLong(),b.readLong(),b.readVarInt(),b.readVarIntArray(512)))
             .consumerMainThread((a,c)->{c.get().enqueueWork(()->handleBagDrag(c.get().getSender(),a));c.get().setPacketHandled(true);}).add();
+        CHANNEL.messageBuilder(BagClose.class,10,NetworkDirection.PLAY_TO_SERVER)
+            .encoder((a,b)->{})
+            .decoder(b->new BagClose())
+            .consumerMainThread((a,c)->{c.get().enqueueWork(()->closeBag(c.get().getSender()));c.get().setPacketHandled(true);}).add();
         MinecraftForge.EVENT_BUS.register(this);
     }
     enum Kind { SORT, STACK, TRASH, RESTORE }
@@ -101,6 +106,7 @@ public class JournalUi {
     record CreativeInsert(ItemStack stack) {}
     record BagDrag(int menuId, UUID backpackId, long revision, long sequence, int button, int[] slots) {}
     record BagSyncRequest() {}
+    record BagClose() {}
     record BagSnapshot(UUID id, long revision, int menuId, ItemStack carried, List<ItemStack> slots,
                        long ackSequence, boolean rejected) {}
     private static void encodeBagSnapshot(BagSnapshot a, FriendlyByteBuf b) {
@@ -122,6 +128,17 @@ public class JournalUi {
         return new BagSnapshot(id, revision, menuId, carried, slots, ackSequence, rejected);
     }
     static void requestBagSync() { CHANNEL.sendToServer(new BagSyncRequest()); }
+    static void closeBagSession() { CHANNEL.sendToServer(new BagClose()); }
+    private static void openBag(ServerPlayer player) {
+        if (player == null) return;
+        OPEN_BAG_SESSIONS.add(player.getUUID());
+        syncBag(player);
+    }
+    private static void closeBag(ServerPlayer player) {
+        if (player == null) return;
+        OPEN_BAG_SESSIONS.remove(player.getUUID());
+        syncBag(player);
+    }
     private static String bagState(PortableBackpack.Access bag) {
         int fingerprint = 1;
         InventoryHandler handler = bag.slots();
@@ -158,7 +175,8 @@ public class JournalUi {
         InventoryHandler slots = bag.slots();
         long revision = BAG_REVISIONS.getOrDefault(player.getUUID(), 0L);
         long lastSequence = LAST_BAG_ACTION.getOrDefault(player.getUUID(), 0L);
-        if (player.containerMenu.containerId != click.menuId || !player.containerMenu.stillValid(player)
+        if (!OPEN_BAG_SESSIONS.contains(player.getUUID())
+            || player.containerMenu.containerId != click.menuId || !player.containerMenu.stillValid(player)
             || !bag.id().equals(click.backpackId) || click.revision != revision
             || click.sequence <= lastSequence || click.slot < 0 || click.slot >= slots.getSlots()
             || click.button < 0 || click.button > 1) {
@@ -197,7 +215,8 @@ public class JournalUi {
         var bag = optional.get();
         long revision = BAG_REVISIONS.getOrDefault(player.getUUID(), 0L);
         long lastSequence = LAST_BAG_ACTION.getOrDefault(player.getUUID(), 0L);
-        if (player.containerMenu.containerId != transfer.menuId || !player.containerMenu.stillValid(player)
+        if (!OPEN_BAG_SESSIONS.contains(player.getUUID())
+            || player.containerMenu.containerId != transfer.menuId || !player.containerMenu.stillValid(player)
             || !bag.id().equals(transfer.backpackId) || transfer.revision != revision
             || transfer.sequence <= lastSequence || !player.containerMenu.getCarried().isEmpty()) {
             sendBagSnapshot(player, bag, transfer.sequence, true);
@@ -215,7 +234,8 @@ public class JournalUi {
         if (optional.isEmpty()) { syncBag(player); return; }
         var bag = optional.get();
         long revision = BAG_REVISIONS.getOrDefault(player.getUUID(),0L);
-        if (player.containerMenu.containerId != swap.menuId || !player.containerMenu.stillValid(player)
+        if (!OPEN_BAG_SESSIONS.contains(player.getUUID())
+            || player.containerMenu.containerId != swap.menuId || !player.containerMenu.stillValid(player)
             || !bag.id().equals(swap.backpackId) || swap.revision != revision
             || swap.sequence <= LAST_BAG_ACTION.getOrDefault(player.getUUID(),0L)
             || swap.bagSlot < 0 || swap.bagSlot >= bag.slots().getSlots()
@@ -252,7 +272,8 @@ public class JournalUi {
         if (optional.isEmpty()) { syncBag(player); return; }
         var bag = optional.get();
         long revision = BAG_REVISIONS.getOrDefault(player.getUUID(),0L);
-        if (player.containerMenu.containerId != drag.menuId || !player.containerMenu.stillValid(player)
+        if (!OPEN_BAG_SESSIONS.contains(player.getUUID())
+            || player.containerMenu.containerId != drag.menuId || !player.containerMenu.stillValid(player)
             || !bag.id().equals(drag.backpackId) || drag.revision != revision
             || drag.sequence <= LAST_BAG_ACTION.getOrDefault(player.getUUID(),0L)
             || drag.button < 0 || drag.button > 1 || drag.slots.length < 2
@@ -488,7 +509,10 @@ public class JournalUi {
         }
     }
     @SubscribeEvent public void menuClosed(PlayerContainerEvent.Close e) {
-        if(e.getEntity() instanceof ServerPlayer p && !(p.containerMenu instanceof BackpackContainer)) TRASH.remove(p.getUUID());
+        if(e.getEntity() instanceof ServerPlayer p) {
+            OPEN_BAG_SESSIONS.remove(p.getUUID());
+            if (!(p.containerMenu instanceof BackpackContainer)) TRASH.remove(p.getUUID());
+        }
     }
     @SubscribeEvent public void loggedOut(PlayerEvent.PlayerLoggedOutEvent e) {
         if(e.getEntity() instanceof ServerPlayer p) {
@@ -496,6 +520,7 @@ public class JournalUi {
             BAG_REVISIONS.remove(p.getUUID());
             LAST_BAG_ACTION.remove(p.getUUID());
             LAST_BAG_STATE.remove(p.getUUID());
+            OPEN_BAG_SESSIONS.remove(p.getUUID());
         }
     }
     @SubscribeEvent public void bagChanged(TickEvent.PlayerTickEvent event) {

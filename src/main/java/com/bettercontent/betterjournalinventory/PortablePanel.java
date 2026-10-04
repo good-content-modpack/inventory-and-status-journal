@@ -58,6 +58,14 @@ public final class PortablePanel {
     }
 
     @SubscribeEvent
+    public static void closing(ScreenEvent.Closing event) {
+        if (!(event.getScreen() instanceof JournalInventoryScreen) && host(event.getScreen()) == null) return;
+        PortableClientState.cancelDrag();
+        var mc = Minecraft.getInstance();
+        if (mc.player != null && mc.getConnection() != null) JournalUi.closeBagSession();
+    }
+
+    @SubscribeEvent
     public static void render(ScreenEvent.Render.Post event) {
         var screen = host(event.getScreen());
         var player = Minecraft.getInstance().player;

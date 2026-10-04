@@ -193,7 +193,9 @@ public final class JournalClient {
             var initialBag = EquippedBackpackView.of(mc.player);
             lastEquippedBag = bagKey(initialBag);
             event.setNewScreen(new JournalInventoryScreen(mc.player));
-            if (equippedBackpack(mc)) JournalUi.requestBagSync();
+            JournalUi.requestBagSync();
+        } else if (next instanceof JournalInventoryScreen && mc.player != null) {
+            JournalUi.requestBagSync();
         } else if (next instanceof BackpackScreen nativeBag && !(next instanceof JournalBackpackScreen)
             && mc.player != null && nativeBag.getMenu() instanceof JournalBackpackMenuAccess access
             && access.betterjournalinventory$isUnified()) {
