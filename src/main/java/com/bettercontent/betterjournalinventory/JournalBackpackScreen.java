@@ -34,6 +34,7 @@ public final class JournalBackpackScreen extends BackpackScreen {
     };
     private static final ResourceLocation OFFHAND_ICON = new ResourceLocation("item/empty_armor_slot_shield");
     private int storageScrollRows;
+    private boolean bodyViewOpened;
 
     public JournalBackpackScreen(BackpackContainer menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -69,11 +70,12 @@ public final class JournalBackpackScreen extends BackpackScreen {
         leftPos = (width - imageWidth) / 2;
         topPos = JournalClient.centerTop(this);
         positionSlots();
-        ClientRevivalInput.openOwnBody();
+        if (!bodyViewOpened) { ClientRevivalInput.openOwnBody(); bodyViewOpened = true; }
     }
 
     @Override
     public void removed() {
+        bodyViewOpened = false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.getConnection() != null)
             RevivalNetwork.CHANNEL.sendToServer(new BodyActionPacket(mc.player.getUUID(), BodyActionPacket.CLOSE));

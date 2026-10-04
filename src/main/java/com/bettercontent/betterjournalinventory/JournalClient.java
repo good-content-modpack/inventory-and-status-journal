@@ -29,16 +29,14 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen;
-import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackOpenMessage;
-import net.p3pp3rf1y.sophisticatedbackpacks.network.SBPPacketHandler;
 import top.theillusivec4.curios.api.CuriosApi;
 
 import java.util.ArrayList;
@@ -53,9 +51,9 @@ public final class JournalClient {
     static int INK = 0xff254637, MUTED = 0xff58654b, PAPER = 0xffefe3c4;
     static int RULE = 0xffa48657, FIELD = 0xfff9efd7, GREEN = 0xff405d49;
     private static final ResourceLocation ASPECT_BADGES = new ResourceLocation("better_survival_physiology", "textures/gui/aspect_badges.png");
-    private static long pendingSince;
-    private static boolean pendingSent;
     private static boolean pendingSound;
+    private static String lastEquippedBag = "";
+    private static List<CurioCell> cachedCurios;
     private static int recordScroll;
     private enum Page { INVENTORY, RECORD, EMI, TOOLS }
     private static Page compactPage = Page.INVENTORY;
@@ -73,7 +71,7 @@ public final class JournalClient {
     private record Action(String label, int x, int y, int width, int height, Runnable run) {
         boolean contains(double mx, double my) { return mx >= x && mx < x + width && my >= y && my < y + height; }
     }
-    static boolean owned(Screen screen) { return screen instanceof JournalInventoryScreen || screen instanceof BackpackScreen || screen instanceof JournalOpeningScreen; }
+    static boolean owned(Screen screen) { return screen instanceof JournalInventoryScreen || screen instanceof BackpackScreen; }
     private static boolean backpack(Screen screen) { return screen instanceof BackpackScreen; }
     private record Layout(int x, int y, int width, int height, int centerX, int centerWidth, int emiX, int emiWidth) {
         static Layout forScreen(Screen screen) {
@@ -192,47 +190,44 @@ public final class JournalClient {
             compactPage = Page.INVENTORY;
             recordScroll = 0;
             pendingSound = true;
-            if (equippedBackpack(mc)) {
-                pendingSince = System.currentTimeMillis();
-                pendingSent = false;
-                event.setNewScreen(new JournalOpeningScreen());
-            } else event.setNewScreen(new JournalInventoryScreen(mc.player));
+            var initialBag = EquippedBackpackView.of(mc.player);
+            lastEquippedBag = bagKey(initialBag);
+            event.setNewScreen(new JournalInventoryScreen(mc.player));
+            if (equippedBackpack(mc)) JournalUi.requestBagSync();
         } else if (next instanceof BackpackScreen nativeBag && !(next instanceof JournalBackpackScreen)
             && mc.player != null && nativeBag.getMenu() instanceof JournalBackpackMenuAccess access
             && access.betterjournalinventory$isUnified()) {
-            pendingSince = 0;
-            pendingSent = false;
             pendingSound = true;
             event.setNewScreen(new JournalBackpackScreen(nativeBag.getMenu(), mc.player.getInventory(), nativeBag.getTitle()));
         } else if (backpack(next)) {
-            pendingSince = 0;
-            pendingSent = false;
-            pendingSound = event.getCurrentScreen() == null || event.getCurrentScreen() instanceof JournalOpeningScreen;
+            pendingSound = event.getCurrentScreen() == null || event.getCurrentScreen() instanceof JournalInventoryScreen;
         }
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        var mc = Minecraft.getInstance();
-        if (mc.screen instanceof JournalOpeningScreen) {
-            if (mc.player == null || !equippedBackpack(mc) || System.currentTimeMillis() - pendingSince > 3500) {
-                pendingSince = 0;
-                pendingSent = false;
-                if (mc.player != null) mc.setScreen(new JournalInventoryScreen(mc.player));
-                else mc.setScreen(null);
-            } else if (!pendingSent && !mc.options.keyInventory.isDown()) {
-                pendingSent = true;
-                SBPPacketHandler.INSTANCE.sendToServer(new BackpackOpenMessage(0, "better_backpack", "curios"));
+        EquippedBackpackView.invalidate();
+        cachedCurios = null;
+        var player = Minecraft.getInstance().player;
+        if (player == null) { PortableClientState.disconnect(); lastEquippedBag = ""; return; }
+        var bag = EquippedBackpackView.of(player);
+        if (bag == null) PortableClientState.clear();
+        String key = bagKey(bag);
+        if (!key.equals(lastEquippedBag)) {
+            lastEquippedBag = key;
+            if (Minecraft.getInstance().screen instanceof JournalInventoryScreen screen) {
+                screen.resize(Minecraft.getInstance(), screen.width, screen.height);
+                JournalUi.requestBagSync();
             }
-        } else if (!owned(mc.screen)) {
-            pendingSince = 0;
-            pendingSent = false;
         }
+    }
+    private static String bagKey(EquippedBackpackView.Snapshot bag) {
+        return bag == null ? "" : bag.stack().getItem() + ":" + bag.storageSlots() + ":" + bag.id();
     }
 
     @SubscribeEvent public static void init(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
-        if (owned(screen) && pendingSound && !(screen instanceof JournalOpeningScreen)) {
+        if (owned(screen) && pendingSound) {
             var sound = screen instanceof BackpackScreen ? JournalSounds.BACKPACK_RUSTLE.get() : SoundEvents.BOOK_PAGE_TURN;
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0f, screen instanceof BackpackScreen ? 0.42f : 0.28f));
             pendingSound = false;
@@ -540,6 +535,7 @@ public final class JournalClient {
     }
     private record CurioCell(String type, int index, int order, ItemStack stack, ResourceLocation icon) {}
     private static List<CurioCell> curioCells(Minecraft mc) {
+        if (cachedCurios != null) return cachedCurios;
         List<CurioCell> cells = new ArrayList<>();
         if (mc.player == null) return cells;
         CuriosApi.getCuriosInventory(mc.player).ifPresent(handler -> {
@@ -554,7 +550,8 @@ public final class JournalClient {
                     cells.add(new CurioCell(type, index, cells.size(), stacks.getStackInSlot(index), icon));
             }
         });
-        return cells;
+        cachedCurios = cells;
+        return cachedCurios;
     }
     private static void renderCurios(GuiGraphics g, Minecraft mc, Layout l) {
         List<CurioCell> cells = curioCells(mc);

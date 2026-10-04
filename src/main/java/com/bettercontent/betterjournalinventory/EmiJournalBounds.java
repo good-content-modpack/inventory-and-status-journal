@@ -191,9 +191,9 @@ public final class EmiJournalBounds {
     @SubscribeEvent
     public static void opening(ScreenEvent.Opening event) {
         if (original == null || event.getNewScreen() instanceof JournalInventoryScreen ||
-            event.getNewScreen() instanceof JournalBackpackScreen || event.getNewScreen() instanceof JournalOpeningScreen ||
+            event.getNewScreen() instanceof JournalBackpackScreen ||
             event.getNewScreen() instanceof net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen &&
-                event.getCurrentScreen() instanceof JournalOpeningScreen) return;
+                event.getCurrentScreen() instanceof JournalInventoryScreen) return;
         restore();
     }
 
@@ -201,7 +201,7 @@ public final class EmiJournalBounds {
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || original == null) return;
         Screen screen = Minecraft.getInstance().screen;
-        if (!(screen instanceof JournalInventoryScreen || screen instanceof JournalBackpackScreen || screen instanceof JournalOpeningScreen)) restore();
+        if (!(screen instanceof JournalInventoryScreen || screen instanceof JournalBackpackScreen)) restore();
     }
 
     private static void restore() {

@@ -1,7 +1,10 @@
 package com.bettercontent.betterjournalinventory.mixin;
 
+import com.bettercontent.betterjournalinventory.JournalUi;
 import net.minecraft.core.NonNullList;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -13,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class HotbarInventoryMixin {
     @Shadow public NonNullList<ItemStack> items;
     @Shadow public int selected;
+    @Shadow public Player player;
 
     @Inject(method = "getFreeSlot", at = @At("HEAD"), cancellable = true)
     private void betterjournalinventory$hotbarFreeSlot(CallbackInfoReturnable<Integer> result) {
@@ -39,5 +43,14 @@ public abstract class HotbarInventoryMixin {
     @Inject(method = "add(ILnet/minecraft/world/item/ItemStack;)Z", at = @At("HEAD"), cancellable = true)
     private void betterjournalinventory$rejectMainSlots(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> result) {
         if (slot >= 9 && slot < 36) result.setReturnValue(false);
+    }
+
+    @Inject(method = "add(ILnet/minecraft/world/item/ItemStack;)Z", at = @At("RETURN"), cancellable = true)
+    private void betterjournalinventory$backpackOverflow(int slot, ItemStack stack, CallbackInfoReturnable<Boolean> result) {
+        if (slot >= 0 || stack.isEmpty() || !(player instanceof ServerPlayer serverPlayer)) return;
+        int before = stack.getCount();
+        ItemStack remainder = JournalUi.insertOverflow(serverPlayer, stack.copy());
+        stack.setCount(remainder.getCount());
+        if (remainder.getCount() < before) result.setReturnValue(true);
     }
 }

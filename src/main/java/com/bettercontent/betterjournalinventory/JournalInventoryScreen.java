@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
@@ -19,6 +20,7 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
     private static int SLOT = 0xfff9efd7;
     private static int INK = 0xff254637;
     private int backpackScrollRows;
+    private boolean bodyViewOpened;
 
     public JournalInventoryScreen(Player player) {
         super(player.inventoryMenu, player.getInventory(), Component.literal("Field Journal"));
@@ -49,11 +51,12 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
             ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
-        ClientRevivalInput.openOwnBody();
+        if (!bodyViewOpened) { ClientRevivalInput.openOwnBody(); bodyViewOpened = true; }
     }
 
     @Override
     public void removed() {
+        bodyViewOpened = false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.getConnection() != null)
             RevivalNetwork.CHANNEL.sendToServer(new BodyActionPacket(mc.player.getUUID(), BodyActionPacket.CLOSE));
@@ -134,6 +137,49 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
     private int backpackGridLeft() { return (imageWidth - backpackColumns() * 20) / 2 + 1; }
     private int backpackGridTop() { return topPos + JournalClient.centerLayout(this).storageY(); }
     private int backpackGridBottom() { return backpackGridTop() + JournalClient.centerLayout(this).visibleStorageRows() * 20; }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        int slot = bagSlotAt(mouseX,mouseY);
+        if (slot >= 0 && (button == 0 || button == 1)) {
+            if (Screen.hasShiftDown()) PortableClientState.transfer(false, slot);
+            else PortableClientState.beginDrag(slot,button);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (PortableClientState.dragging(button)) {
+            PortableClientState.addDrag(bagSlotAt(mouseX,mouseY));
+            return true;
+        }
+        return super.mouseDragged(mouseX,mouseY,button,dragX,dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (PortableClientState.dragging(button)) {
+            PortableClientState.addDrag(bagSlotAt(mouseX,mouseY));
+            PortableClientState.endDrag(button);
+            return true;
+        }
+        return super.mouseReleased(mouseX,mouseY,button);
+    }
+
+    int bagSlotAt(double mouseX, double mouseY) {
+        var bag = backpack();
+        if (bag == null || bag.id() == null || !bag.id().equals(PortableClientState.id())
+            || !JournalClient.showInventory(this)) return -1;
+        int left = leftPos + backpackGridLeft(), top = backpackGridTop();
+        int col = (int) (mouseX - left) / 20, row = (int) (mouseY - top) / 20;
+        int slot = (row + backpackScrollRows) * backpackColumns() + col;
+        return mouseX >= left && mouseY >= top && col >= 0 && col < backpackColumns()
+            && row >= 0 && row < JournalClient.centerLayout(this).visibleStorageRows()
+            && (mouseX - left) % 20 < 16 && (mouseY - top) % 20 < 16
+            && slot >= 0 && slot < bag.storageSlots() ? slot : -1;
+    }
 
     private void renderBackpackStorage(GuiGraphics graphics, int mouseX, int mouseY) {
         var bag = backpack();
