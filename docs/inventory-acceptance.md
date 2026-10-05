@@ -2,11 +2,11 @@
 
 Use a fresh test world and the same player on a local server and a dedicated server. Keep the candidate JAR and screen resolution recorded with each run. Pointer actions in this matrix require a human; the pack harness does not synthesize mouse movement or clicks.
 
-For every screen below, capture light and dark screenshots at 1920×1080 and one compact resolution. Verify slot alignment, labels, hover tooltips, carried stack rendering, EMI overlap, scroll bounds, and that no 27-slot vanilla player grid remains visible. Record any unsupported menu class shown by the transfer warning.
+For every screen below, capture screenshots in the dark journal theme at 1920×1080 and one compact resolution. Verify slot alignment, labels, hover tooltips, carried stack rendering, EMI overlap, scroll bounds, and that no 27-slot vanilla player grid remains visible. Record any unsupported menu class shown by the transfer warning.
 
 | Surface | Storage and visual checks | Interaction checks |
 | --- | --- | --- |
-| Journal, no backpack | Hotbar, armor, offhand, craft and Curios visible; no empty bag panel | Open and close with inventory key and Escape; all buttons including theme, Stats, Plan, Mend, Stances, Trash, Undo |
+| Journal, no backpack | Hotbar, armor, offhand, craft and Curios visible; no empty bag panel | Open and close with inventory key and Escape; all buttons including Stats, Plan, Mend, Stances, Trash, Undo |
 | Journal, equipped backpack | Bag grid and scroll at each backpack tier | Left/right pickup, split, merge, swap, shift transfer both ways, number keys, left/right drag, SORT, STACK, Trash, Undo |
 | Direct backpack screen | Storage, upgrades, hotbar, craft and equipment visible | Left/right, shift, number keys, drag, upgrade controls, close/reopen |
 | Chest and barrel | Bag panel beside native storage; hidden player grid | Shift transfer both ways, bag click and drag, number keys, container close/reopen |
@@ -22,5 +22,5 @@ Run the following sequences with an empty bag, a full bag, a partially filled ho
 2. Open while Curios and bag contents are still syncing. Make a bag action immediately; verify the predicted view reconciles to the server result without an opening screen.
 3. Pick up matching and nonmatching items with empty, partial and full hotbar and bag. Check that overflow returns to the world when both are full.
 4. Click or drag while the bag is removed or replaced, and while the menu is closed. Confirm stale packets are rejected and the newly equipped bag is untouched.
-5. Disconnect and reconnect, switch worlds, resize the window, and toggle theme while holding a stack. Confirm cursor and bag state survive or reconcile correctly.
+5. Disconnect and reconnect, switch worlds, and resize the window while holding a stack. Confirm cursor and bag state survive or reconcile correctly.
 6. Verify all visible buttons and controls with screenshots before and after each push. Record the first incorrect frame and the server item counts for any failure.

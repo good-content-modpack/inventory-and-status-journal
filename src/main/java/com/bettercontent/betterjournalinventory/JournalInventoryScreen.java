@@ -15,10 +15,10 @@ import net.minecraft.world.inventory.Slot;
 
 /** The journal keeps the real crafting, armor, offhand and hotbar menu slots interactive. */
 public final class JournalInventoryScreen extends AbstractContainerScreen<net.minecraft.world.inventory.InventoryMenu> {
-    private static int BORDER = 0xffa48657;
-    private static int PAPER = 0xffefe3c4;
-    private static int SLOT = 0xfff9efd7;
-    private static int INK = 0xff254637;
+    private static int BORDER = 0xff987750;
+    private static int PAPER = 0xff182b26;
+    private static int SLOT = 0xff263a30;
+    private static int INK = 0xfff4e6c7;
     private int backpackScrollRows;
     private boolean bodyViewOpened;
 
@@ -65,7 +65,6 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        JournalClient.refreshTheme();
         BORDER = JournalClient.RULE; PAPER = JournalClient.PAPER;
         SLOT = JournalClient.FIELD; INK = JournalClient.INK;
         if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;

@@ -1,6 +1,5 @@
 package com.bettercontent.betterjournalinventory.mixin;
 
-import com.bettercontent.gameplaynotices.BetterUiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.TabButton;
@@ -20,15 +19,14 @@ public abstract class CreateWorldTabButtonMixin {
         TabButton tab = (TabButton) (Object) this;
         int x = tab.getX(), y = tab.getY(), right = x + tab.getWidth(), bottom = y + tab.getHeight();
         boolean selected = tab.isSelected();
-        int paper = BetterUiTheme.dark() ? selected ? 0xff405f4d : tab.isHoveredOrFocused() ? 0xff334a3d : 0xff233a32
-            : selected ? 0xff3f5b4a : tab.isHoveredOrFocused() ? 0xfff3e8ce : 0xffe4d1a9;
-        graphics.fill(x, y, right, bottom, BetterUiTheme.color(0xff9b8155, 0xffa08055));
+        int paper = selected ? 0xff405f4d : tab.isHoveredOrFocused() ? 0xff334a3d : 0xff233a32;
+        graphics.fill(x, y, right, bottom, 0xffa08055);
         graphics.fill(x + 2, y + 2, right - 2, bottom - (selected ? 0 : 2), paper);
         int textY = y + (tab.getHeight() - Minecraft.getInstance().font.lineHeight) / 2;
         var font = Minecraft.getInstance().font;
         int textX = x + (tab.getWidth() - font.width(tab.getMessage())) / 2;
         graphics.drawString(font, tab.getMessage(), textX, textY,
-            selected ? 0xfff8ecd2 : BetterUiTheme.color(0xff254637, 0xfff4e6c7), false);
+            selected ? 0xfff8ecd2 : 0xfff4e6c7, false);
         ci.cancel();
     }
 }

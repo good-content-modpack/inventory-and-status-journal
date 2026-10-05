@@ -1,24 +1,20 @@
 package com.bettercontent.betterjournalinventory;
 
-import com.bettercontent.gameplaynotices.BetterUiTheme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
 
-/** The title and pause menus share the journal's persistent light/dark switch. */
+/** The title and pause menus wear the journal's dark chrome. The journal UI is dark mode only. */
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
-public final class MenuThemeToggle {
-    private MenuThemeToggle() {}
+public final class MenuJournalChrome {
+    private MenuJournalChrome() {}
 
     private static boolean supported(Screen screen) {
         return screen instanceof TitleScreen || screen instanceof PauseScreen;
@@ -26,7 +22,7 @@ public final class MenuThemeToggle {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void darkenArtwork(ScreenEvent.Render.Post event) {
-        if (supported(event.getScreen()) && BetterUiTheme.dark())
+        if (supported(event.getScreen()))
             event.getGuiGraphics().fill(0, 0, event.getScreen().width, event.getScreen().height, 0x5907110b);
     }
 
@@ -34,8 +30,6 @@ public final class MenuThemeToggle {
     public static void render(ScreenEvent.Render.Post event) {
         Screen screen = event.getScreen();
         if (!supported(screen)) return;
-        JournalClient.refreshTheme();
-        int x = screen.width - 106, y = 8;
         var graphics = event.getGuiGraphics();
         if (screen instanceof PauseScreen) {
             for (var child : screen.children()) {
@@ -54,31 +48,5 @@ public final class MenuThemeToggle {
             graphics.drawString(font, screen.getTitle(), screen.width / 2 - font.width(screen.getTitle()) / 2,
                 headingY + 6, JournalClient.INK, false);
         }
-        graphics.fill(x, y, x + 98, y + 21, JournalClient.RULE);
-        graphics.fill(x + 2, y + 2, x + 96, y + 19, JournalClient.PAPER);
-        String label = BetterUiTheme.dark() ? "LIGHT MODE" : "DARK MODE";
-        graphics.drawString(Minecraft.getInstance().font, label,
-            x + (98 - Minecraft.getInstance().font.width(label)) / 2, y + 6, JournalClient.INK, false);
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void click(ScreenEvent.MouseButtonPressed.Pre event) {
-        Screen screen = event.getScreen();
-        if (!supported(screen) || event.getButton() != 0) return;
-        double x = event.getMouseX(), y = event.getMouseY();
-        if (x < screen.width - 106 || x >= screen.width - 8 || y < 8 || y >= 29) return;
-        BetterUiTheme.toggle();
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 0.9f, 0.26f));
-        event.setCanceled(true);
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void key(ScreenEvent.KeyPressed.Pre event) {
-        Screen screen = event.getScreen();
-        if (event.getKeyCode() != GLFW.GLFW_KEY_F8 || !(supported(screen) || screen instanceof JournalInventoryScreen
-                || screen instanceof JournalBackpackScreen)) return;
-        BetterUiTheme.toggle();
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 0.9f, 0.26f));
-        event.setCanceled(true);
     }
 }

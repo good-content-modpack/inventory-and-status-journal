@@ -73,7 +73,6 @@ public final class EmiJournalBounds {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void beforeRender(ScreenEvent.Render.Pre event) {
         if (!ModList.get().isLoaded("emi")) return;
-        JournalClient.refreshTheme();
         Screen screen = event.getScreen();
         if (!(screen instanceof JournalInventoryScreen || screen instanceof net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen)) return;
         if (!providerRegistered) {

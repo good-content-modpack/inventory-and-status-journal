@@ -70,7 +70,6 @@ public final class PortablePanel {
         var screen = host(event.getScreen());
         var player = Minecraft.getInstance().player;
         if (screen == null || player == null) return;
-        JournalClient.refreshTheme();
         // Native container art often includes the now disabled 27 player slots.
         // Cover their cells at their real menu coordinates, including without a bag.
         for (var slot : screen.getMenu().slots) {

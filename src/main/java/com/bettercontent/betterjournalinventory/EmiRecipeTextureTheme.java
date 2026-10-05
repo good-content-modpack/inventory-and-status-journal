@@ -1,6 +1,5 @@
 package com.bettercontent.betterjournalinventory;
 
-import com.bettercontent.gameplaynotices.BetterUiTheme;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -16,7 +15,7 @@ import java.io.IOException;
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class EmiRecipeTextureTheme {
     private static final ResourceLocation ATLAS = new ResourceLocation("emi", "textures/gui/background.png");
-    private static Boolean installedDark;
+    private static boolean installed;
     private static boolean dirty = true;
 
     private EmiRecipeTextureTheme() {}
@@ -29,16 +28,15 @@ public final class EmiRecipeTextureTheme {
     @SubscribeEvent
     public static void render(ScreenEvent.Render.Pre event) {
         if (!recipe(event.getScreen())) return;
-        boolean dark = BetterUiTheme.dark();
-        if (!dirty && installedDark != null && installedDark == dark) return;
+        if (!dirty && installed) return;
         dirty = false;
         var mc = Minecraft.getInstance();
         var original = mc.getResourceManager().getResource(ATLAS);
         if (original.isEmpty()) return;
         try (var stream = original.get().open(); var source = NativeImage.read(stream)) {
             var recolored = new NativeImage(source.getWidth(),source.getHeight(),true);
-            int paper = dark ? 0xff263a30 : 0xffefe3c4;
-            int border = dark ? 0xff987750 : 0xffa48657;
+            int paper = 0xff263a30;
+            int border = 0xff987750;
             for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++) {
                 int pixel = source.getPixelRGBA(x,y);
                 int alpha = pixel >>> 24;
@@ -51,7 +49,7 @@ public final class EmiRecipeTextureTheme {
                 recolored.setPixelRGBA(x,y,alpha << 24 | blue << 16 | green << 8 | red);
             }
             mc.getTextureManager().register(ATLAS,new DynamicTexture(recolored));
-            installedDark = dark;
+            installed = true;
         } catch (IOException error) {
             // The original EMI atlas remains available when a resource pack cannot be read.
         }

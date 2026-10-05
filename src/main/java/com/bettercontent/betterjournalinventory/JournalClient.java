@@ -15,7 +15,6 @@ import com.bettercontent.bettersurvivalphysiology.client.ClientMetabolicState;
 import com.bettercontent.bettersurvivalphysiology.presentation.AspectIdentity;
 import com.bettercontent.bettersurvivalphysiology.presentation.DietBenefits;
 import com.bettercontent.bettersurvivalphysiology.metabolism.MetabolicMath;
-import com.bettercontent.gameplaynotices.BetterUiTheme;
 import dev.emi.emi.config.SidebarSide;
 import dev.emi.emi.screen.EmiScreenManager;
 import net.minecraft.client.Minecraft;
@@ -48,8 +47,8 @@ import java.util.Optional;
 
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class JournalClient {
-    static int INK = 0xff254637, MUTED = 0xff58654b, PAPER = 0xffefe3c4;
-    static int RULE = 0xffa48657, FIELD = 0xfff9efd7, GREEN = 0xff405d49;
+    static final int INK = 0xfff4e6c7, MUTED = 0xffc4b99e, PAPER = 0xff182b26;
+    static final int RULE = 0xff987750, FIELD = 0xff263a30, GREEN = 0xcc243b2e;
     private static final ResourceLocation ASPECT_BADGES = new ResourceLocation("better_survival_physiology", "textures/gui/aspect_badges.png");
     private static boolean pendingSound;
     private static String lastEquippedBag = "";
@@ -59,15 +58,7 @@ public final class JournalClient {
     private static Page compactPage = Page.INVENTORY;
 
     private JournalClient() {}
-    static void refreshTheme() {
-        INK = BetterUiTheme.color(0xff254637, 0xfff4e6c7);
-        MUTED = BetterUiTheme.color(0xff58654b, 0xffc4b99e);
-        PAPER = BetterUiTheme.color(0xffefe3c4, 0xff182b26);
-        RULE = BetterUiTheme.color(0xffa48657, 0xff987750);
-        FIELD = BetterUiTheme.color(0xfff9efd7, 0xff263a30);
-        GREEN = BetterUiTheme.color(0xff405d49, 0xff314f3e);
-    }
-    static int equipmentSlotFill() { return BetterUiTheme.dark() ? 0xffb7ad92 : FIELD; }
+    static int equipmentSlotFill() { return 0xffb7ad92; }
     private record Action(String label, int x, int y, int width, int height, Runnable run) {
         boolean contains(double mx, double my) { return mx >= x && mx < x + width && my >= y && my < y + height; }
     }
@@ -237,7 +228,6 @@ public final class JournalClient {
     }
 
     @SubscribeEvent public static void background(ScreenEvent.BackgroundRendered event) {
-        refreshTheme();
         Screen screen = event.getScreen();
         if (!(screen instanceof JournalInventoryScreen || backpack(screen))) return;
         var mc = Minecraft.getInstance();
@@ -262,7 +252,6 @@ public final class JournalClient {
         }
     }
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event) {
-        refreshTheme();
         Screen screen = event.getScreen();
         if (!(screen instanceof JournalInventoryScreen || backpack(screen))) return;
         var mc = Minecraft.getInstance();
@@ -359,8 +348,7 @@ public final class JournalClient {
         for (int i = 0; i < names.length; i++) {
             int left = x + i * width / names.length, right = x + (i + 1) * width / names.length;
             g.fill(left, 8, right - 2, 28, compactPage.ordinal() == i ? GREEN : PAPER);
-            g.drawString(mc.font, names[i], left + (right - left - mc.font.width(names[i])) / 2, 14,
-                compactPage.ordinal() == i ? (BetterUiTheme.dark() ? INK : FIELD) : INK, false);
+            g.drawString(mc.font, names[i], left + (right - left - mc.font.width(names[i])) / 2, 14, INK, false);
         }
     }
     private static void panel(GuiGraphics g, int x, int y, int width, int height) {
@@ -472,7 +460,7 @@ public final class JournalClient {
         BodyView body = current.get();
         int maims = body.regions().stream().mapToInt(BodyView.RegionView::total).sum();
         g.drawString(mc.font, maims + (maims == 1 ? " maim" : " maims"), x, y,
-            maims > 0 ? BetterUiTheme.color(0xff9a4b42, 0xffed957e) : INK, false);
+            maims > 0 ? 0xffed957e : INK, false);
         String estimate = maims == 0 ? "No mend needed" : "Mend ~" + Math.round(body.treatmentSeconds() * maims) + "s";
         g.drawString(mc.font, estimate, x, y + 14, MUTED, false);
     }
@@ -483,8 +471,7 @@ public final class JournalClient {
         int x = l.contentX(), width = l.innerWidth();
         for (var aspect : AspectIdentity.values()) {
             int y = l.y() + 190 + aspect.icon * rowHeight;
-            int fillColor = aspect == AspectIdentity.WORK && !BetterUiTheme.dark()
-                ? 0xffa77a35 : 0xff000000 | aspect.color;
+            int fillColor = 0xff000000 | aspect.color;
             g.fill(x, y, x + width, y + rowHeight - 1, FIELD);
             g.fill(x, y, x + 2, y + rowHeight - 1, fillColor);
             g.blit(ASPECT_BADGES, x + 4, y + Math.max(1, (rowHeight - 16) / 2), aspect.icon * 18 + 1, 1, 16, 16, 144, 18);
@@ -562,7 +549,7 @@ public final class JournalClient {
         for (CurioCell cell : cells) {
             int x = startX + (cell.order() % columns) * 20, y = centerTop(mc.screen) + centerLayout(mc.screen).curiosY() + (cell.order() / columns) * 20;
             g.fill(x, y, x + 16, y + 16,
-                cell.stack().isEmpty() && BetterUiTheme.dark() ? 0xffb7ad92 : FIELD);
+                cell.stack().isEmpty() ? 0xffb7ad92 : FIELD);
             g.fill(x, y, x + 16, y + 1, RULE);
             if (cell.stack().isEmpty()) g.blit(x, y, 0, 16, 16,
                 mc.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(cell.icon()));
@@ -591,8 +578,6 @@ public final class JournalClient {
         int x = l.centerX() + (l.centerWidth() - 202) / 2, y = centerTop(Minecraft.getInstance().screen) + centerLayout(Minecraft.getInstance().screen).actionY();
         List<Action> actions = new ArrayList<>();
         int recordOffset = Minecraft.getInstance().screen != null && compact(Minecraft.getInstance().screen) ? recordScroll : 0;
-        actions.add(new Action(BetterUiTheme.dark() ? "LIGHT MODE" : "DARK MODE",
-            l.x() + l.width() - 91, l.y() + 5 - recordOffset, 79, 17, BetterUiTheme::toggle));
         int recordButtonWidth = (l.innerWidth() - 12) / 2;
         actions.add(new Action("STATS", l.contentX() + 4, l.y() + 116 - recordOffset, recordButtonWidth, 18,
             () -> Minecraft.getInstance().setScreen(new StatsScreen(Minecraft.getInstance().screen))));
@@ -611,7 +596,7 @@ public final class JournalClient {
         return actions;
     }
     private static boolean recordAction(Action action) {
-        return switch (action.label()) { case "STATS", "PLAN", "MEND", "STANCES", "LIGHT MODE", "DARK MODE" -> true; default -> false; };
+        return switch (action.label()) { case "STATS", "PLAN", "MEND", "STANCES" -> true; default -> false; };
     }
     private static void drawAction(GuiGraphics g, Minecraft mc, Action a) {
         g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + a.height(), GREEN);

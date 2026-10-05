@@ -22,10 +22,10 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.WidgetBase;
 
 /** The equipped backpack uses its native server menu inside the inventory journal. */
 public final class JournalBackpackScreen extends BackpackScreen {
-    private static int BORDER = 0xffa48657;
-    private static int PAPER = 0xffefe3c4;
-    private static int SLOT = 0xfff9efd7;
-    private static int INK = 0xff254637;
+    private static int BORDER = 0xff987750;
+    private static int PAPER = 0xff182b26;
+    private static int SLOT = 0xff263a30;
+    private static int INK = 0xfff4e6c7;
     private static final ResourceLocation[] ARMOR_ICONS = {
         new ResourceLocation("item/empty_armor_slot_helmet"),
         new ResourceLocation("item/empty_armor_slot_chestplate"),
@@ -205,7 +205,6 @@ public final class JournalBackpackScreen extends BackpackScreen {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        JournalClient.refreshTheme();
         BORDER = JournalClient.RULE; PAPER = JournalClient.PAPER;
         SLOT = JournalClient.FIELD; INK = JournalClient.INK;
         if (!JournalClient.showInventory(this) && !JournalClient.showTools(this)) return;
