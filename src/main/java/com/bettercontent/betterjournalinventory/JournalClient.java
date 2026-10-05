@@ -276,6 +276,12 @@ public final class JournalClient {
             if (showRecord(screen)) renderNutritionTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
         }
     }
+    /** Runs after every other overlay so the crafting result stays on top. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void renderCraftResult(ScreenEvent.Render.Post event) {
+        if (event.getScreen() instanceof JournalResultOverlay overlay)
+            overlay.betterjournalinventory$drawCraftResultOnTop(event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
+    }
     private static void renderEmiNavigation(GuiGraphics g, Minecraft mc, Screen screen) {
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
         if (panel == null || panel.space == null) return;

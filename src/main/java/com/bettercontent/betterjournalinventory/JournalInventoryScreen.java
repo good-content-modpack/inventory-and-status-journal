@@ -14,7 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 
 /** The journal keeps the real crafting, armor, offhand and hotbar menu slots interactive. */
-public final class JournalInventoryScreen extends AbstractContainerScreen<net.minecraft.world.inventory.InventoryMenu> {
+public final class JournalInventoryScreen extends AbstractContainerScreen<net.minecraft.world.inventory.InventoryMenu>
+    implements JournalResultOverlay {
     private static int BORDER = 0xff987750;
     private static int PAPER = 0xff182b26;
     private static int SLOT = 0xff263a30;
@@ -105,13 +106,23 @@ public final class JournalInventoryScreen extends AbstractContainerScreen<net.mi
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderBackpackStorage(graphics, mouseX, mouseY);
-        // Some screen overlays render after the menu slots. Keep the real result
-        // stack visible on top while retaining InventoryMenu's normal click logic.
-        if (JournalClient.showInventory(this) && menu.getSlot(0).hasItem()) {
-            var result = menu.getSlot(0);
-            graphics.renderItem(result.getItem(), leftPos + result.x, topPos + result.y);
-        }
         renderTooltip(graphics, mouseX, mouseY);
+    }
+
+    /**
+     * Some screen overlays render after the menu slots and hide the result stack.
+     * JournalClient re-stamps it after every overlay while retaining
+     * InventoryMenu's normal click logic.
+     */
+    @Override
+    public void betterjournalinventory$drawCraftResultOnTop(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!JournalClient.showInventory(this)) return;
+        Slot result = menu.getSlot(0);
+        if (result.x < 0 || result.y < 0 || !result.hasItem()) return;
+        int x = leftPos + result.x, y = topPos + result.y;
+        if (!menu.getCarried().isEmpty() && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) return;
+        graphics.renderItem(result.getItem(), x, y);
+        graphics.renderItemDecorations(font, result.getItem(), x, y);
     }
 
     @Override

@@ -21,7 +21,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.controls.WidgetBase;
 
 /** The equipped backpack uses its native server menu inside the inventory journal. */
-public final class JournalBackpackScreen extends BackpackScreen {
+public final class JournalBackpackScreen extends BackpackScreen implements JournalResultOverlay {
     private static int BORDER = 0xff987750;
     private static int PAPER = 0xff182b26;
     private static int SLOT = 0xff263a30;
@@ -88,12 +88,7 @@ public final class JournalBackpackScreen extends BackpackScreen {
     private int hotbarX() { return (imageWidth - 206) / 2; }
     private int hotbarIndex(int menuIndex) {
         int first = menu.getNumberOfStorageInventorySlots() + 27;
-        int beforeControls = 9 - menu.upgradeSlots.size();
-        if (menuIndex >= first && menuIndex < first + beforeControls) return menuIndex - first;
-        int afterControls = additions().betterjournalinventory$craftResultSlot() + 10;
-        if (menuIndex >= afterControls && menuIndex < afterControls + menu.upgradeSlots.size())
-            return beforeControls + menuIndex - afterControls;
-        return -1;
+        return menuIndex >= first && menuIndex < first + 9 ? menuIndex - first : -1;
     }
     private JournalBackpackMenuAccess additions() { return (JournalBackpackMenuAccess) menu; }
 
@@ -271,21 +266,27 @@ public final class JournalBackpackScreen extends BackpackScreen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Sophisticated Backpacks may reapply its native slot layout after opening.
+        // Sophisticated Backpacks may reapply its native slot layout while rendering.
         positionSlots();
         super.render(graphics, mouseX, mouseY, partialTick);
-        for (int i = 0; i < menu.getNumberOfStorageInventorySlots(); i++) {
-            Slot slot = menu.slots.get(i);
-            if (slot.x < 0 || slot.y < 0 || slot.getItem().isEmpty()) continue;
-            int x = leftPos + slot.x, y = topPos + slot.y;
-            graphics.renderItem(slot.getItem(), x, y);
-            graphics.renderItemDecorations(font, slot.getItem(), x, y);
-        }
-        for (Slot slot : menu.upgradeSlots) {
-            if (slot.x < 0 || slot.y < 0 || slot.getItem().isEmpty()) continue;
-            int x = leftPos + slot.x, y = topPos + slot.y;
-            graphics.renderItem(slot.getItem(), x, y);
-            graphics.renderItemDecorations(font, slot.getItem(), x, y);
-        }
+        positionSlots();
+        // Its upgrade controls also paint over slot items. Re-stamp every
+        // positioned slot at the journal layout on top of the native rendering.
+        for (Slot slot : menu.slots) drawSlotItem(graphics, slot, mouseX, mouseY);
+        for (Slot slot : menu.upgradeSlots) drawSlotItem(graphics, slot, mouseX, mouseY);
+    }
+
+    private void drawSlotItem(GuiGraphics graphics, Slot slot, int mouseX, int mouseY) {
+        if (slot.x < 0 || slot.y < 0 || slot.getItem().isEmpty()) return;
+        int x = leftPos + slot.x, y = topPos + slot.y;
+        if (!menu.getCarried().isEmpty() && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) return;
+        graphics.renderItem(slot.getItem(), x, y);
+        graphics.renderItemDecorations(font, slot.getItem(), x, y);
+    }
+
+    @Override
+    public void betterjournalinventory$drawCraftResultOnTop(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (!JournalClient.showInventory(this) || !additions().betterjournalinventory$isUnified()) return;
+        drawSlotItem(graphics, menu.slots.get(additions().betterjournalinventory$craftResultSlot()), mouseX, mouseY);
     }
 }
