@@ -2,7 +2,6 @@ package com.bettercontent.betterjournalinventory.mixin;
 
 import com.bettercontent.betterjournalinventory.JournalQuickMove;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +19,7 @@ public abstract class StorageMenuJournalMixin {
     @Redirect(method = "doClick",
         at = @At(value = "INVOKE",
             target = "Lnet/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase;quickMoveStack(Lnet/minecraft/world/entity/player/Player;I)Lnet/minecraft/world/item/ItemStack;"))
-    private ItemStack betterjournalinventory$journalQuickMove(AbstractContainerMenu self, Player player, int slotId) {
+    private ItemStack betterjournalinventory$journalQuickMove(StorageContainerMenuBase<?> self, Player player, int slotId) {
         return JournalQuickMove.handle(self, player, slotId);
     }
 }
