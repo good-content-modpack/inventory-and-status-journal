@@ -15,7 +15,10 @@ java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
 
 minecraft { mappings("official", "1.20.1") }
 
-repositories { maven("https://cursemaven.com") }
+repositories {
+    mavenCentral()
+    maven("https://cursemaven.com")
+}
 fun ownedJar(repository: String, artifact: String): java.io.File {
     val staged = providers.environmentVariable("BC_CUSTOM_MOD_JAR_DIR").orNull
     val jar = if (staged == null) file("../$repository/build/libs/$artifact") else file(staged).resolve(artifact)
@@ -39,6 +42,9 @@ dependencies {
         ownedJar("better-gameplay-notices", "better-gameplay-notices-1.0.0.jar"),
     ))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
+    testImplementation(platform("org.junit:junit-bom:5.10.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks.named<Jar>("jar") { finalizedBy("reobfJar") }
@@ -49,5 +55,6 @@ val stageRuntimeJar by tasks.registering(Copy::class) {
     rename { "better-journal-inventory-0.1.0.jar" }
 }
 tasks.register("verifyFast") { dependsOn(tasks.named("compileJava"), tasks.named("processResources")) }
-tasks.register("verifyFull") { dependsOn(tasks.named("verifyFast"), tasks.named("reobfJar")) }
+tasks.named<Test>("test") { useJUnitPlatform() }
+tasks.register("verifyFull") { dependsOn(tasks.named("verifyFast"), tasks.named("test"), tasks.named("reobfJar")) }
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

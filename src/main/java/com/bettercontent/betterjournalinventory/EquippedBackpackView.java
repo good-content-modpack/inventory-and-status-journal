@@ -8,15 +8,13 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
 import top.theillusivec4.curios.api.CuriosApi;
 import java.util.UUID;
 
-/** Read-only view of the backpack equipped in its dedicated Curios slot. */
+/** Read-only metadata view of the backpack equipped in its dedicated Curios slot. */
 final class EquippedBackpackView {
     private static Player cachedPlayer;
     private static Snapshot cachedSnapshot;
     private static boolean cacheValid;
     record Snapshot(ItemStack stack, int storageSlots, int upgradeSlots, IBackpackWrapper wrapper, UUID id) {
         ItemStack storageItem(int index) {
-            if (id != null && id.equals(PortableClientState.id()) && index >= 0 && index < PortableClientState.size())
-                return PortableClientState.get(index);
             return wrapper != null && index >= 0 && index < wrapper.getInventoryHandler().getSlots()
                 ? wrapper.getInventoryHandler().getStackInSlot(index) : ItemStack.EMPTY;
         }

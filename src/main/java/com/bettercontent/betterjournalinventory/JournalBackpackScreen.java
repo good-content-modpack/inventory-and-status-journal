@@ -90,7 +90,7 @@ public final class JournalBackpackScreen extends BackpackScreen implements Journ
         int first = menu.getNumberOfStorageInventorySlots() + 27;
         return menuIndex >= first && menuIndex < first + 9 ? menuIndex - first : -1;
     }
-    private JournalBackpackMenuAccess additions() { return (JournalBackpackMenuAccess) menu; }
+    private JournalMenuAccess additions() { return (JournalMenuAccess) menu; }
 
     private void positionSlots() {
         var layout = layout();
@@ -119,7 +119,7 @@ public final class JournalBackpackScreen extends BackpackScreen implements Journ
                     x = hotbarX() + playerIndex * 20;
                     y = layout.hotbarY();
                 }
-            } else if (additions().betterjournalinventory$isUnified()) {
+            } else if (additions().betterjournalinventory$extrasStart() >= 0) {
                 int result = additions().betterjournalinventory$craftResultSlot();
                 if (i == result) { x = JournalClient.equipmentCraftX(imageWidth) + 40; y = layout.craftY() + 10; }
                 else if (i >= result + 1 && i <= result + 4) {
@@ -286,7 +286,7 @@ public final class JournalBackpackScreen extends BackpackScreen implements Journ
 
     @Override
     public void betterjournalinventory$drawCraftResultOnTop(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (!JournalClient.showInventory(this) || !additions().betterjournalinventory$isUnified()) return;
+        if (!JournalClient.showInventory(this) || additions().betterjournalinventory$extrasStart() < 0) return;
         drawSlotItem(graphics, menu.slots.get(additions().betterjournalinventory$craftResultSlot()), mouseX, mouseY);
     }
 }

@@ -26,6 +26,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -132,7 +133,7 @@ public final class JournalClient {
         int storageRows = (storage + columns - 1) / columns;
         int upgradeRows = (upgrades + columns - 1) / columns;
         var player = Minecraft.getInstance().player;
-        int curios = player == null ? 12 : curioCells(Minecraft.getInstance()).size();
+        int curios = player == null ? 12 : curioSlotCount(player);
         int equipmentRows = Math.max(2, (curios + 3) / 4);
         int fixed = 25 + (storageRows > 0 ? 19 : 0) + (upgradeRows > 0 ? 25 + upgradeRows * 20 : 0)
             + 41 + 21 + equipmentRows * 20 + (hasBag ? 48 : 26);
@@ -184,12 +185,9 @@ public final class JournalClient {
             var initialBag = EquippedBackpackView.of(mc.player);
             lastEquippedBag = bagKey(initialBag);
             event.setNewScreen(new JournalInventoryScreen(mc.player));
-            JournalUi.requestBagSync();
-        } else if (next instanceof JournalInventoryScreen && mc.player != null) {
-            JournalUi.requestBagSync();
         } else if (next instanceof BackpackScreen nativeBag && !(next instanceof JournalBackpackScreen)
-            && mc.player != null && nativeBag.getMenu() instanceof JournalBackpackMenuAccess access
-            && access.betterjournalinventory$isUnified()) {
+            && mc.player != null && nativeBag.getMenu() instanceof JournalMenuAccess access
+            && access.betterjournalinventory$extrasStart() >= 0) {
             pendingSound = true;
             event.setNewScreen(new JournalBackpackScreen(nativeBag.getMenu(), mc.player.getInventory(), nativeBag.getTitle()));
         } else if (backpack(next)) {
@@ -202,15 +200,13 @@ public final class JournalClient {
         EquippedBackpackView.invalidate();
         cachedCurios = null;
         var player = Minecraft.getInstance().player;
-        if (player == null) { PortableClientState.disconnect(); lastEquippedBag = ""; return; }
+        if (player == null) { lastEquippedBag = ""; return; }
         var bag = EquippedBackpackView.of(player);
-        if (bag == null) PortableClientState.clear();
         String key = bagKey(bag);
         if (!key.equals(lastEquippedBag)) {
             lastEquippedBag = key;
             if (Minecraft.getInstance().screen instanceof JournalInventoryScreen screen) {
                 screen.resize(Minecraft.getInstance(), screen.width, screen.height);
-                JournalUi.requestBagSync();
             }
         }
     }
@@ -529,26 +525,26 @@ public final class JournalClient {
         return false;
     }
     private record CurioCell(String type, int index, int order, ItemStack stack, ResourceLocation icon) {}
+    static int curioSlotCount(Player player) {
+        return player == null ? 0 : JournalCurioContainer.enumerate(player).size();
+    }
     private static List<CurioCell> curioCells(Minecraft mc) {
         if (cachedCurios != null) return cachedCurios;
         List<CurioCell> cells = new ArrayList<>();
         if (mc.player == null) return cells;
-        CuriosApi.getCuriosInventory(mc.player).ifPresent(handler -> {
-            List<String> types = new ArrayList<>(handler.getCurios().keySet());
-            types.sort(Comparator.comparingInt(type -> CuriosApi.getSlot(type, mc.player.level())
-                .map(slot -> slot.getOrder()).orElse(Integer.MAX_VALUE)));
-            for (String type : types) {
-                var stacks = handler.getCurios().get(type).getStacks();
-                ResourceLocation icon = CuriosApi.getSlot(type, mc.player.level())
-                    .map(slot -> slot.getIcon()).orElse(new ResourceLocation("curios", "slot/empty_curio_slot"));
-                for (int index = 0; index < stacks.getSlots(); index++)
-                    cells.add(new CurioCell(type, index, cells.size(), stacks.getStackInSlot(index), icon));
-            }
-        });
+        var refs = JournalCurioContainer.enumerate(mc.player);
+        var container = new JournalCurioContainer(mc.player, refs);
+        for (int i = 0; i < refs.size(); i++) {
+            var ref = refs.get(i);
+            ResourceLocation icon = CuriosApi.getSlot(ref.type(), mc.player.level())
+                .map(slot -> slot.getIcon()).orElse(new ResourceLocation("curios", "slot/empty_curio_slot"));
+            cells.add(new CurioCell(ref.type(), ref.index(), i, container.getItem(i), icon));
+        }
         cachedCurios = cells;
         return cachedCurios;
     }
     private static void renderCurios(GuiGraphics g, Minecraft mc, Layout l) {
+        // Items are drawn by the real curio menu slots at these exact cells.
         List<CurioCell> cells = curioCells(mc);
         int columns = 4;
         int startX = l.centerX() + equipmentCuriosX(l.centerWidth());
@@ -559,7 +555,6 @@ public final class JournalClient {
             g.fill(x, y, x + 16, y + 1, RULE);
             if (cell.stack().isEmpty()) g.blit(x, y, 0, 16, 16,
                 mc.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS).apply(cell.icon()));
-            else { g.renderItem(cell.stack(), x, y); g.renderItemDecorations(mc.font, cell.stack(), x, y); }
         }
     }
     private static void renderCurioTooltip(GuiGraphics g, Minecraft mc, Layout l, int mouseX, int mouseY) {
@@ -644,13 +639,6 @@ public final class JournalClient {
             return;
         }
         if (backpack(screen) && !(screen instanceof JournalBackpackScreen) || !showInventory(screen) && !showRecord(screen)) return;
-        int curio = showTools(screen) || showInventory(screen) && !shortPanel(screen) ? curioIndex(l, x, y, Minecraft.getInstance()) : -1;
-        var cells = curioCells(Minecraft.getInstance());
-        if (curio >= 0 && curio < cells.size()) {
-            var cell = cells.get(curio);
-            JournalUi.clickCurio(cell.type(), cell.index(), event.getButton());
-            event.setCanceled(true); return;
-        }
         if (event.getButton() != 0) {
             if (compact(screen) && showRecord(screen) && x >= l.x() && x < l.x() + l.width()
                 && y >= l.y() && y < l.y() + l.height()) event.setCanceled(true);

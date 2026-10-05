@@ -10,13 +10,19 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+/**
+ * The vanilla main grid (container indices 9-35 of the player inventory) is
+ * inert on every surface: unplaceable, unpickable and never interactive. The
+ * check uses the slot's container index, so it is correct on all menus — not
+ * only on the player inventory menu.
+ */
 @Mixin(Slot.class)
 public abstract class HotbarSlotMixin {
     @Shadow public net.minecraft.world.Container container;
-    @Shadow public int index;
 
     private boolean betterjournalinventory$storageSlot() {
-        return container instanceof Inventory && index >= 9 && index < 36;
+        return container instanceof Inventory && ((Slot) (Object) this).getSlotIndex() >= 9
+            && ((Slot) (Object) this).getSlotIndex() < 36;
     }
 
     @Inject(method = "mayPlace", at = @At("HEAD"), cancellable = true)

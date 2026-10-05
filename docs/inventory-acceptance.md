@@ -16,6 +16,28 @@ For every screen below, capture screenshots in the dark journal theme at 1920×1
 | Creative inventory and search tabs | Only nine portable player slots plus bag panel | Palette shift insertion fills hotbar then bag; click, drag, number key and clear paths |
 | EMI recipe viewer from R and U | Recipe card, tabs, navigation and tooltips match current theme | Open from journal, back/forward, page/category buttons, return to same journal/menu |
 
+## Vanilla parity checklist (journal rewrite acceptance)
+
+Every journal-treated surface must be indistinguishable from a vanilla inventory in outcome and
+feel. Run each operation side by side on a reference vanilla inventory and on the listed journal
+surface and compare results:
+
+1. Pick up, place in an arbitrary cell, split (right click), merge and swap stacks.
+2. Left drag (even split) and right drag (one per cell), including drags spanning bag, hotbar and
+   native container cells in one gesture.
+3. Shift-click in both directions (container ↔ bag, hotbar ↔ bag), verifying the deterministic
+   order: container source fills hotbar then bag; bag source fills container then hotbar; hotbar
+   source fills bag then container.
+4. Number-key swap with hovered bag or curio cells; drop-key throw from any cell.
+5. Recipe book: click-to-fill and craft-all with ingredients that exist only in the backpack.
+6. Full-inventory pickup overflow returns to the world only when hotbar and bag are both full.
+7. EMI R and U open recipes and usages for: bag cells, curio cells, armor/offhand cells and craft
+   cells on every surface in the matrix; EMI recipe fill (R) writes into bag slots.
+8. Screenshot assertion: on every journal-treated surface (dark journal theme, 1920×1080 and one
+   compact resolution) no vanilla player-grid cell is visible anywhere.
+9. Toggle the surface conformance overlay (F9) on each surface and record the reported
+   `SurfaceModel` kind, slot ranges and denylist reason with the run.
+
 Run the following sequences with an empty bag, a full bag, a partially filled hotbar, and a full hotbar. Check item counts on both client and server after each action, including after reopening the screen:
 
 1. Equip, unequip, requip, close, reopen; repeat rapidly and across a server round trip. Confirm no freeze, stale bag contents, duplicate or lost item, or crash.
