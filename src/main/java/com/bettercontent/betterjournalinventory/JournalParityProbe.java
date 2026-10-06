@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -61,7 +63,22 @@ public final class JournalParityProbe {
         });
 
         List<Row> rows = new ArrayList<>();
+        boolean addedBag = false;
+        top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler bagSlot = null;
         try {
+            if (JournalBagContainer.handler(player).isEmpty()) {
+                var curios = top.theillusivec4.curios.api.CuriosApi.getCuriosInventory(player).resolve().orElse(null);
+                if (curios != null) {
+                    bagSlot = curios.getStacksHandler("better_backpack").orElse(null);
+                    if (bagSlot != null && bagSlot.getStacks().getSlots() > 0) {
+                        bagSlot.getStacks().setStackInSlot(0, new ItemStack(
+                            BuiltInRegistries.ITEM.get(new ResourceLocation("sophisticatedbackpacks", "backpack"))));
+                        addedBag = true;
+                    }
+                }
+            }
+            rows.add(new Row("backpack_equipped_precondition",
+                JournalBagContainer.handler(player).isPresent(), "addedByProbe=" + addedBag));
             player.closeContainer();
             player.openMenu(new SimpleMenuProvider((id, inv, owner) -> new JournalMenu(id, inv),
                 net.minecraft.network.chat.Component.literal("parity")));
@@ -190,7 +207,7 @@ public final class JournalParityProbe {
             // 13. recipe-book gather and consume reach the full bag
             menu.getSlot(bagStart + 40).set(new ItemStack(Items.OAK_LOG, 2));
             int found = inventory.findSlotMatchingUnusedItem(new ItemStack(Items.OAK_LOG));
-            ItemStack removed = inventory.removeItem(found, 1);
+            ItemStack removed = found < 0 ? ItemStack.EMPTY : inventory.removeItem(found, 1);
             boolean gather = found >= BagFace.VIRTUAL_BASE && !removed.isEmpty()
                 && menu.getSlot(bagStart + 40).getItem().getCount() == 1;
             rows.add(new Row("recipe_gather_reaches_full_bag", gather,
@@ -213,6 +230,8 @@ public final class JournalParityProbe {
                 for (int i = 0; i < handler.getSlots() && i < bagSnapshot.size(); i++)
                     handler.setStackInSlot(i, bagSnapshot.get(i));
             });
+            if (addedBag && bagSlot != null && bagSlot.getStacks().getSlots() > 0)
+                bagSlot.getStacks().setStackInSlot(0, ItemStack.EMPTY);
         }
         report(rows);
         return rows.stream().allMatch(Row::passed) ? 1 : 0;
