@@ -1,17 +1,20 @@
 package com.bettercontent.betterjournalinventory;
 
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.RegisterEvent;
 
-/** Menu registration: the journal is a normal, networked menu type. */
+/**
+ * Menu registration through Forge's registry event (registry writes at mod
+ * construction are rejected). The journal is a normal, networked menu type.
+ */
 public final class JournalMenus {
-    public static final MenuType<JournalMenu> JOURNAL = Registry.register(BuiltInRegistries.MENU,
-        new ResourceLocation(JournalUi.ID, "journal"),
-        new MenuType<>(JournalMenu::new, FeatureFlags.VANILLA_SET));
+    public static MenuType<JournalMenu> JOURNAL;
 
     private JournalMenus() {}
 
@@ -23,5 +26,17 @@ public final class JournalMenus {
 
     public static SurplusAccess surplus(AbstractContainerMenu menu) {
         return (SurplusAccess) menu;
+    }
+
+    @Mod.EventBusSubscriber(modid = JournalUi.ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+    public static final class Registration {
+        @SubscribeEvent
+        public static void register(RegisterEvent event) {
+            if (!event.getRegistryKey().equals(Registries.MENU)) return;
+            event.register(Registries.MENU, helper -> {
+                JOURNAL = new MenuType<>(JournalMenu::new, FeatureFlags.VANILLA_SET);
+                helper.register(new ResourceLocation(JournalUi.ID, "journal"), JOURNAL);
+            });
+        }
     }
 }

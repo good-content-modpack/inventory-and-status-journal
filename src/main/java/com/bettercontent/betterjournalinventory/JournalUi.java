@@ -47,7 +47,6 @@ public class JournalUi {
 
     public JournalUi() {
         JournalSounds.SOUNDS.register(FMLJavaModLoadingContext.get().getModEventBus());
-        if (JournalMenus.JOURNAL == null) throw new IllegalStateException("journal menu failed to register");
         CHANNEL.messageBuilder(Action.class, 0, NetworkDirection.PLAY_TO_SERVER)
             .encoder((a, b) -> b.writeEnum(a.kind))
             .decoder(b -> new Action(b.readEnum(Kind.class)))
