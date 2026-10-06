@@ -124,15 +124,19 @@ public final class JournalParityProbe {
             // 4. shift-click bag -> hotbar
             menu.getSlot(bagStart + 5).set(new ItemStack(Items.TORCH, 12));
             menu.setCarried(ItemStack.EMPTY);
+            var beforeShift = ledger(menu, inventory);
             menu.clicked(bagStart + 5, 0, ClickType.QUICK_MOVE, player);
             boolean toHotbar = menu.getSlot(bagStart + 5).getItem().isEmpty()
-                && inventory.getItem(0).getCount() == 12;
-            rows.add(new Row("bag_shift_moves_to_hotbar", toHotbar, "hotbar0=" + inventory.getItem(0)));
+                && inventory.getItem(0).getCount() == 12 && ledger(menu, inventory).equals(beforeShift);
+            rows.add(new Row("bag_shift_moves_to_hotbar", toHotbar, "hotbar0=" + inventory.getItem(0)
+                + " conserved=" + ledger(menu, inventory).equals(beforeShift)));
 
-            // 5. shift-click hotbar -> bag
+            // 5. shift-click hotbar -> bag lands in the nearest free cell
+            var beforeBack = ledger(menu, inventory);
             menu.clicked(hotbarStart, 0, ClickType.QUICK_MOVE, player);
             boolean toBag = inventory.getItem(0).isEmpty()
-                && menu.getSlot(bagStart).getItem().is(Items.TORCH);
+                && menu.getSlot(bagStart).getItem().is(Items.TORCH)
+                && ledger(menu, inventory).equals(beforeBack);
             rows.add(new Row("hotbar_shift_moves_to_bag", toBag, "bag0=" + menu.getSlot(bagStart).getItem()));
             clear(inventory, menu);
 
@@ -152,34 +156,55 @@ public final class JournalParityProbe {
                 "carried=" + menu.getCarried() + " grid=" + menu.getSlot(craftSlot).getItem()));
             menu.setCarried(ItemStack.EMPTY);
 
-            // 8. shift-click on the result moves the output
+            // 8. shift-click on the result lands in the nearest free cell (canvas bug)
             menu.setCarried(new ItemStack(Items.OAK_LOG, 1));
             menu.clicked(craftSlot, 0, ClickType.PICKUP, player);
             menu.setCarried(ItemStack.EMPTY);
             clearStorage(inventory, menu);
+            var beforeResult = ledger(menu, inventory);
             menu.clicked(resultSlot, 0, ClickType.QUICK_MOVE, player);
             boolean moved = menu.getSlot(resultSlot).getItem().isEmpty()
-                && countIn(menu, Items.OAK_PLANKS) == 4;
+                && menu.getSlot(bagStart).getItem().is(Items.OAK_PLANKS)
+                && menu.getSlot(bagStart).getItem().getCount() == 4;
             rows.add(new Row("craft_result_shift_moves_output", moved,
-                "result=" + menu.getSlot(resultSlot).getItem() + " stored=" + countIn(menu, Items.OAK_PLANKS)));
+                "nearestCell=" + menu.getSlot(bagStart).getItem()
+                + " conserved=" + ledger(menu, inventory).equals(beforeResult)));
+            clear(inventory, menu);
+
+            // 8b. grid ingredients shift out to the nearest free cell and conserve
+            menu.getSlot(craftSlot).set(new ItemStack(Items.TORCH, 6));
+            var beforeGrid = ledger(menu, inventory);
+            menu.clicked(craftSlot, 0, ClickType.QUICK_MOVE, player);
+            boolean nearest = menu.getSlot(bagStart).getItem().is(Items.TORCH)
+                && menu.getSlot(bagStart).getItem().getCount() == 6
+                && ledger(menu, inventory).equals(beforeGrid);
+            rows.add(new Row("grid_shift_lands_in_nearest_cell", nearest,
+                "bag0=" + menu.getSlot(bagStart).getItem()));
             clear(inventory, menu);
 
             // 9. number-key swap with a bag cell
             menu.getSlot(bagStart + 2).set(new ItemStack(Items.TORCH, 7));
+            var beforeSwap = ledger(menu, inventory);
             menu.clicked(bagStart + 2, 3, ClickType.SWAP, player);
-            boolean swap = inventory.getItem(3).is(Items.TORCH) && menu.getSlot(bagStart + 2).getItem().isEmpty();
+            boolean swap = inventory.getItem(3).is(Items.TORCH) && menu.getSlot(bagStart + 2).getItem().isEmpty()
+                && ledger(menu, inventory).equals(beforeSwap);
             rows.add(new Row("number_key_swaps_with_bag", swap, "hotbar3=" + inventory.getItem(3)));
             clear(inventory, menu);
 
-            // 10. throw drops from a bag cell
+            // 10. throw drops exactly one item from a bag cell
             menu.getSlot(bagStart + 1).set(new ItemStack(Items.TORCH, 7));
+            var beforeThrow = ledger(menu, inventory);
             menu.clicked(bagStart + 1, 0, ClickType.THROW, player);
-            boolean thrown = menu.getSlot(bagStart + 1).getItem().getCount() == 6;
-            rows.add(new Row("throw_drops_from_bag", thrown, "bag1=" + menu.getSlot(bagStart + 1).getItem()));
+            var afterThrow = ledger(menu, inventory);
+            int lost = beforeThrow.getOrDefault("minecraft:torch", 0) - afterThrow.getOrDefault("minecraft:torch", 0);
+            boolean thrown = menu.getSlot(bagStart + 1).getItem().getCount() == 6 && lost == 1;
+            rows.add(new Row("throw_drops_from_bag", thrown, "bag1=" + menu.getSlot(bagStart + 1).getItem()
+                + " dropped=" + lost));
             clear(inventory, menu);
 
             // 11. left drag distributes evenly across bag cells
             menu.setCarried(new ItemStack(Items.OAK_LOG, 12));
+            var beforeDrag = ledger(menu, inventory);
             int maskStart = AbstractContainerMenu.getQuickcraftMask(0, 0);
             int maskAdd = AbstractContainerMenu.getQuickcraftMask(1, 0);
             int maskEnd = AbstractContainerMenu.getQuickcraftMask(2, 0);
@@ -190,7 +215,8 @@ public final class JournalParityProbe {
             menu.clicked(-999, maskEnd, ClickType.QUICK_CRAFT, player);
             boolean dragged = menu.getSlot(bagStart).getItem().getCount() == 4
                 && menu.getSlot(bagStart + 1).getItem().getCount() == 4
-                && menu.getSlot(bagStart + 2).getItem().getCount() == 4;
+                && menu.getSlot(bagStart + 2).getItem().getCount() == 4
+                && ledger(menu, inventory).equals(beforeDrag);
             rows.add(new Row("drag_distributes_across_bag", dragged,
                 "cells=" + menu.getSlot(bagStart).getItem().getCount() + ","
                     + menu.getSlot(bagStart + 1).getItem().getCount() + ","
@@ -198,8 +224,10 @@ public final class JournalParityProbe {
 
             // 12. double-click collects matching stacks to the cursor
             menu.setCarried(new ItemStack(Items.OAK_LOG, 4));
+            var beforeCollect = ledger(menu, inventory);
             menu.clicked(bagStart + 3, 0, ClickType.PICKUP_ALL, player);
-            boolean collected = menu.getCarried().getCount() == 16;
+            boolean collected = menu.getCarried().getCount() == 16
+                && ledger(menu, inventory).equals(beforeCollect);
             rows.add(new Row("double_click_collects", collected, "carried=" + menu.getCarried()));
             menu.setCarried(ItemStack.EMPTY);
             clear(inventory, menu);
@@ -248,11 +276,20 @@ public final class JournalParityProbe {
         menu.setCarried(ItemStack.EMPTY);
     }
 
-    private static int countIn(AbstractContainerMenu menu, net.minecraft.world.item.Item item) {
-        int total = 0;
+    /** Per-item totals across every visible storage face - nothing may be created or destroyed. */
+    private static java.util.Map<String, Integer> ledger(AbstractContainerMenu menu, Inventory inventory) {
+        java.util.Map<String, Integer> totals = new java.util.HashMap<>();
+        for (int i = 0; i < 9; i++) add(totals, inventory.getItem(i));
         for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + JournalMenu.BAG_COUNT; i++)
-            if (menu.getSlot(i).getItem().is(item)) total += menu.getSlot(i).getItem().getCount();
-        return total;
+            add(totals, menu.getSlot(i).getItem());
+        for (int i = JournalMenu.CRAFT_START; i < JournalMenu.HOTBAR_START; i++) add(totals, menu.getSlot(i).getItem());
+        add(totals, menu.getCarried());
+        return totals;
+    }
+
+    private static void add(java.util.Map<String, Integer> totals, ItemStack stack) {
+        if (!stack.isEmpty())
+            totals.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
     }
 
     private static void clear(Inventory inventory, AbstractContainerMenu menu) {

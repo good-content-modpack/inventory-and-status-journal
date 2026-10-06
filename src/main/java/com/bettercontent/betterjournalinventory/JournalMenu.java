@@ -84,19 +84,19 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
         int bagEnd = BAG_START + BAG_COUNT;
         int hotbarEnd = HOTBAR_START + HOTBAR_COUNT;
         if (index == RESULT) {
-            if (!this.moveItemStackTo(live, BAG_START, bagEnd, true)
-                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, true)) return ItemStack.EMPTY;
+            if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
+                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
             slot.onQuickCraft(live, moved);
         } else if (index >= CRAFT_START && index < HOTBAR_START) {
-            if (!this.moveItemStackTo(live, BAG_START, bagEnd, true)
-                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, true)) return ItemStack.EMPTY;
+            if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
+                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
         } else if (equip.getType() == EquipmentSlot.Type.ARMOR) {
             int armorSlot = ARMOR_START + (EquipmentSlot.HEAD.getIndex() - equip.getIndex());
             if (armorSlot >= ARMOR_START && armorSlot < OFFHAND && !this.slots.get(armorSlot).hasItem()
                 && this.slots.get(armorSlot).mayPlace(live)) {
                 if (!this.moveItemStackTo(live, armorSlot, armorSlot + 1, false)) return ItemStack.EMPTY;
-            } else if (!this.moveItemStackTo(live, BAG_START, bagEnd, true)
-                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, true)) return ItemStack.EMPTY;
+            } else if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
+                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
         } else if (equip == EquipmentSlot.OFFHAND && !this.slots.get(OFFHAND).hasItem()
             && this.slots.get(OFFHAND).mayPlace(live)) {
             if (!this.moveItemStackTo(live, OFFHAND, OFFHAND + 1, false)) return ItemStack.EMPTY;
@@ -104,8 +104,8 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
             if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)) return ItemStack.EMPTY;
         } else if (index >= BAG_START && index < bagEnd) {
             if (!this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
-        } else if (!this.moveItemStackTo(live, BAG_START, bagEnd, true)
-            && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, true)) {
+        } else if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
+            && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) {
             return ItemStack.EMPTY;
         }
         if (live.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
