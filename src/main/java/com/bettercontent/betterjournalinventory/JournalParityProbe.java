@@ -184,6 +184,7 @@ public final class JournalParityProbe {
             int maskAdd = AbstractContainerMenu.getQuickcraftMask(1, 0);
             int maskEnd = AbstractContainerMenu.getQuickcraftMask(2, 0);
             menu.clicked(bagStart, maskStart, ClickType.QUICK_CRAFT, player);
+            menu.clicked(bagStart, maskAdd, ClickType.QUICK_CRAFT, player);
             menu.clicked(bagStart + 1, maskAdd, ClickType.QUICK_CRAFT, player);
             menu.clicked(bagStart + 2, maskAdd, ClickType.QUICK_CRAFT, player);
             menu.clicked(-999, maskEnd, ClickType.QUICK_CRAFT, player);
