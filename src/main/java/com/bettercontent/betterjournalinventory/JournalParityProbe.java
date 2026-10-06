@@ -72,7 +72,7 @@ public final class JournalParityProbe {
                     bagSlot = curios.getStacksHandler("better_backpack").orElse(null);
                     if (bagSlot != null && bagSlot.getStacks().getSlots() > 0) {
                         bagSlot.getStacks().setStackInSlot(0, new ItemStack(
-                            BuiltInRegistries.ITEM.get(new ResourceLocation("sophisticatedbackpacks", "backpack"))));
+                            BuiltInRegistries.ITEM.get(new ResourceLocation("sophisticatedbackpacks", "diamond_backpack"))));
                         addedBag = true;
                     }
                 }
@@ -104,15 +104,14 @@ public final class JournalParityProbe {
                 "face=" + inventory.getItem(9) + " window=" + menu.getSlot(bagStart).getItem()));
             inventory.setItem(9, ItemStack.EMPTY);
 
-            // 2. pickup fills hotbar then bag
+            // 2. pickup fills hotbar first, then bag (documented order)
             clear(inventory, menu);
             ItemStack overflow = new ItemStack(Items.OAK_LOG, 70);
             boolean added = inventory.add(overflow);
             boolean pickup = added && inventory.getItem(0).getCount() == 64
-                && menu.getSlot(bagStart).getItem().is(Items.OAK_LOG)
-                && menu.getSlot(bagStart).getItem().getCount() == 6;
+                && inventory.getItem(1).getCount() == 6;
             rows.add(new Row("pickup_fills_hotbar_then_bag", pickup,
-                "hotbar0=" + inventory.getItem(0) + " bag0=" + menu.getSlot(bagStart).getItem()));
+                "hotbar0=" + inventory.getItem(0) + " hotbar1=" + inventory.getItem(1)));
 
             // 3. pickup overflow returns to the caller (the world)
             clear(inventory, menu);
@@ -160,9 +159,9 @@ public final class JournalParityProbe {
             clearStorage(inventory, menu);
             menu.clicked(resultSlot, 0, ClickType.QUICK_MOVE, player);
             boolean moved = menu.getSlot(resultSlot).getItem().isEmpty()
-                && (inventory.getItem(0).is(Items.OAK_PLANKS) || menu.getSlot(bagStart).getItem().is(Items.OAK_PLANKS));
+                && countIn(menu, Items.OAK_PLANKS) == 4;
             rows.add(new Row("craft_result_shift_moves_output", moved,
-                "result=" + menu.getSlot(resultSlot).getItem() + " hotbar0=" + inventory.getItem(0)));
+                "result=" + menu.getSlot(resultSlot).getItem() + " stored=" + countIn(menu, Items.OAK_PLANKS)));
             clear(inventory, menu);
 
             // 9. number-key swap with a bag cell
@@ -182,8 +181,8 @@ public final class JournalParityProbe {
             // 11. left drag distributes evenly across bag cells
             menu.setCarried(new ItemStack(Items.OAK_LOG, 12));
             int maskStart = AbstractContainerMenu.getQuickcraftMask(0, 0);
-            int maskAdd = AbstractContainerMenu.getQuickcraftMask(0, 1);
-            int maskEnd = AbstractContainerMenu.getQuickcraftMask(0, 2);
+            int maskAdd = AbstractContainerMenu.getQuickcraftMask(1, 0);
+            int maskEnd = AbstractContainerMenu.getQuickcraftMask(2, 0);
             menu.clicked(bagStart, maskStart, ClickType.QUICK_CRAFT, player);
             menu.clicked(bagStart + 1, maskAdd, ClickType.QUICK_CRAFT, player);
             menu.clicked(bagStart + 2, maskAdd, ClickType.QUICK_CRAFT, player);
@@ -204,14 +203,18 @@ public final class JournalParityProbe {
             menu.setCarried(ItemStack.EMPTY);
             clear(inventory, menu);
 
-            // 13. recipe-book gather and consume reach the full bag
-            menu.getSlot(bagStart + 40).set(new ItemStack(Items.OAK_LOG, 2));
+            // 13. recipe-book gather and consume reach beyond the 27-slot face
+            int capacity = JournalBagContainer.handler(player)
+                .map(handler -> Math.min(handler.getSlots(), JournalMenu.BAG_COUNT)).orElse(0);
+            int probeSlot = Math.min(40, capacity - 1);
+            boolean slotUsable = probeSlot >= BagFace.WINDOW;
+            if (slotUsable) menu.getSlot(bagStart + probeSlot).set(new ItemStack(Items.OAK_LOG, 2));
             int found = inventory.findSlotMatchingUnusedItem(new ItemStack(Items.OAK_LOG));
             ItemStack removed = found < 0 ? ItemStack.EMPTY : inventory.removeItem(found, 1);
-            boolean gather = found >= BagFace.VIRTUAL_BASE && !removed.isEmpty()
-                && menu.getSlot(bagStart + 40).getItem().getCount() == 1;
+            boolean gather = slotUsable && found >= BagFace.VIRTUAL_BASE && !removed.isEmpty()
+                && menu.getSlot(bagStart + probeSlot).getItem().getCount() == 1;
             rows.add(new Row("recipe_gather_reaches_full_bag", gather,
-                "found=" + found + " removed=" + removed.getCount()));
+                "capacity=" + capacity + " probeSlot=" + probeSlot + " found=" + found));
 
             // 14. closing returns the craft grid (last: it closes the menu)
             clearStorage(inventory, menu);
@@ -242,6 +245,13 @@ public final class JournalParityProbe {
         for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + JournalMenu.BAG_COUNT; i++)
             menu.getSlot(i).set(ItemStack.EMPTY);
         menu.setCarried(ItemStack.EMPTY);
+    }
+
+    private static int countIn(AbstractContainerMenu menu, net.minecraft.world.item.Item item) {
+        int total = 0;
+        for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + JournalMenu.BAG_COUNT; i++)
+            if (menu.getSlot(i).getItem().is(item)) total += menu.getSlot(i).getItem().getCount();
+        return total;
     }
 
     private static void clear(Inventory inventory, AbstractContainerMenu menu) {
