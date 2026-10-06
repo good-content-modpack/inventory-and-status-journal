@@ -1,6 +1,5 @@
 package com.bettercontent.betterjournalinventory;
 
-import com.bettercontent.betterjournalinventory.core.SurfacePlan;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,8 +12,8 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * Toggleable surface conformance overlay (F9 over any container screen): shows
- * the procedural classification, journal slot ranges and denylist reason, so
- * "surface X misbehaves" reports are diagnostics instead of guesswork.
+ * the surplus-block install state and menu class so surface reports are
+ * diagnostics instead of guesswork.
  */
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class JournalConformanceOverlay {
@@ -39,22 +38,13 @@ public final class JournalConformanceOverlay {
             g.drawString(font, "journal surface: not a container screen", 4, 4, 0xffffffff, true);
             return;
         }
-        JournalMenuAccess access = (JournalMenuAccess) container.getMenu();
-        SurfacePlan plan = access.betterjournalinventory$plan();
-        int y = 4;
-        g.drawString(font, "journal surface: " + (plan == null ? "NOT INSTALLED" : plan.kind().toString())
-            + " (" + container.getMenu().getClass().getSimpleName() + ")", 4, y, 0xffffffff, true);
-        y += 10;
-        if (plan == null) return;
-        g.drawString(font, "reason: " + plan.reason(), 4, y, 0xffc4b99e, true);
-        y += 10;
-        g.drawString(font, "bag " + access.betterjournalinventory$bagStart() + "+" + access.betterjournalinventory$bagCount()
-            + "  curios " + access.betterjournalinventory$curiosStart() + "+" + access.betterjournalinventory$curiosCount()
-            + "  extras " + access.betterjournalinventory$extrasStart(), 4, y, 0xffc4b99e, true);
-        y += 10;
-        StringBuilder roles = new StringBuilder("roles:");
-        for (var role : plan.roles().values().stream().distinct().toList())
-            roles.append(' ').append(role).append('=').append(plan.count(role));
-        g.drawString(font, roles.toString(), 4, y, 0xffc4b99e, true);
+        JournalMenus.SurplusAccess access = JournalMenus.surplus(container.getMenu());
+        int surplus = access.betterjournalinventory$surplusStart();
+        String kind = container instanceof JournalInventoryScreen ? "JOURNAL"
+            : surplus >= 0 ? "SURPLUS INSTALLED" : "NATIVE (no surplus)";
+        g.drawString(font, "journal surface: " + kind + " (" + container.getMenu().getClass().getSimpleName() + ")",
+            4, 4, 0xffffffff, true);
+        g.drawString(font, "surplusStart=" + surplus + " slots=" + container.getMenu().slots.size(),
+            4, 14, 0xffc4b99e, true);
     }
 }

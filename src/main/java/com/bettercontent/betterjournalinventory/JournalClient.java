@@ -63,8 +63,9 @@ public final class JournalClient {
     private record Action(String label, int x, int y, int width, int height, Runnable run) {
         boolean contains(double mx, double my) { return mx >= x && mx < x + width && my >= y && my < y + height; }
     }
-    static boolean owned(Screen screen) { return screen instanceof JournalInventoryScreen || screen instanceof BackpackScreen; }
-    private static boolean backpack(Screen screen) { return screen instanceof BackpackScreen; }
+    static boolean owned(Screen screen) { return screen instanceof JournalInventoryScreen; }
+    private static boolean backpack(Screen screen) { return false; }
+    static final int BAG_COLUMNS = 12;
     private record Layout(int x, int y, int width, int height, int centerX, int centerWidth, int emiX, int emiWidth) {
         static Layout forScreen(Screen screen) {
             int centerWidth = JournalClient.centerWidth(screen);
@@ -83,18 +84,11 @@ public final class JournalClient {
         int secondX() { return contentX() + columnWidth() + 10; }
     }
     static int centerWidth(Screen screen) {
-        if (screen instanceof JournalBackpackScreen journalBag) {
-            int columns = Math.max(10, (journalBag.getMenu().getNumberOfStorageInventorySlots() + 7) / 8);
-            return Math.min(Math.max(218, 16 + columns * 20), screen.width - 16);
-        }
         if (!(screen instanceof JournalInventoryScreen)) return 218;
-        var mc = Minecraft.getInstance();
-        var bag = mc.player == null ? null : EquippedBackpackView.of(mc.player);
-        int columns = bag == null ? 10 : Math.max(10, (bag.storageSlots() + 7) / 8);
-        return Math.min(Math.max(218, 16 + columns * 20), screen.width - 16);
+        return Math.min(Math.max(218, 16 + BAG_COLUMNS * 20), screen.width - 16);
     }
     static boolean compact(Screen screen) {
-        return (screen instanceof JournalInventoryScreen || screen instanceof JournalBackpackScreen)
+        return screen instanceof JournalInventoryScreen
             && screen.width < centerWidth(screen) + 496;
     }
     static boolean shortPanel(Screen screen) { return compact(screen) && panelHeight(screen) < centerLayout(screen).minimumHeight(); }
@@ -116,34 +110,30 @@ public final class JournalClient {
     static int equipmentArmorX(int width) { return equipmentCraftX(width) + 65; }
     static int equipmentCuriosX(int width) { return equipmentArmorX(width) + 45; }
     static CenterLayout centerLayout(Screen screen) {
-        int storage = 0, upgrades = 0;
-        if (screen instanceof JournalBackpackScreen bag) {
-            storage = bag.getMenu().getNumberOfStorageInventorySlots();
-            upgrades = bag.getMenu().upgradeSlots.size();
-        } else if (screen instanceof JournalInventoryScreen) {
+        int storage = 0;
+        if (screen instanceof JournalInventoryScreen) {
             var player = Minecraft.getInstance().player;
             var bag = player == null ? null : EquippedBackpackView.of(player);
-            if (bag != null) storage = bag.storageSlots();
+            if (bag != null) storage = Math.min(bag.storageSlots(), JournalMenu.BAG_COUNT);
         }
-        return centerLayout(screen, storage, upgrades);
+        return centerLayout(screen, storage, 0);
     }
     static CenterLayout centerLayout(Screen screen, int storage, int upgrades) {
-        int columns = Math.max(10, (centerWidth(screen) - 16) / 20);
-        boolean hasBag = screen instanceof JournalBackpackScreen || storage > 0;
+        int columns = BAG_COLUMNS;
+        boolean hasBag = storage > 0;
         int storageRows = (storage + columns - 1) / columns;
-        int upgradeRows = (upgrades + columns - 1) / columns;
+        int upgradeRows = 0;
         var player = Minecraft.getInstance().player;
-        int curios = player == null ? 12 : curioSlotCount(player);
+        int curios = player == null ? 12 : Math.min(curioSlotCount(player), JournalMenu.CURIOS_COUNT);
         int equipmentRows = Math.max(2, (curios + 3) / 4);
-        int fixed = 25 + (storageRows > 0 ? 19 : 0) + (upgradeRows > 0 ? 25 + upgradeRows * 20 : 0)
+        int fixed = 25 + (storageRows > 0 ? 19 : 0)
             + 41 + 21 + equipmentRows * 20 + (hasBag ? 48 : 26);
         int minimum = fixed + (storageRows > 0 ? 20 : 0);
-        int visible = storageRows == 0 ? 0 : Math.max(1, Math.min(storageRows, (panelHeight(screen) - fixed) / 20));
+        int visible = storageRows; // nothing scrolls: the grid is sized to the bag
         int cursor = 25;
         int storageY = 0;
         if (storageRows > 0) { storageY = 44; cursor = storageY + visible * 20; }
         int upgradeY = 0;
-        if (upgradeRows > 0) { upgradeY = cursor + 17; cursor = upgradeY + upgradeRows * 20 + 8; }
         int hotbarY = cursor + 13; cursor = hotbarY + 28;
         int craftY = cursor + 13;
         int curiosY = craftY;
@@ -178,21 +168,23 @@ public final class JournalClient {
     public static void opening(ScreenEvent.Opening event) {
         var mc = Minecraft.getInstance();
         Screen next = event.getNewScreen();
-        if (next instanceof InventoryScreen && !(next instanceof JournalInventoryScreen) && mc.player != null) {
+        if (next instanceof JournalInventoryScreen && mc.player != null) {
             compactPage = Page.INVENTORY;
             recordScroll = 0;
             pendingSound = true;
             var initialBag = EquippedBackpackView.of(mc.player);
             lastEquippedBag = bagKey(initialBag);
-            event.setNewScreen(new JournalInventoryScreen(mc.player));
-        } else if (next instanceof BackpackScreen nativeBag && !(next instanceof JournalBackpackScreen)
-            && mc.player != null && nativeBag.getMenu() instanceof JournalMenuAccess access
-            && access.betterjournalinventory$extrasStart() >= 0) {
-            pendingSound = true;
-            event.setNewScreen(new JournalBackpackScreen(nativeBag.getMenu(), mc.player.getInventory(), nativeBag.getTitle()));
-        } else if (backpack(next)) {
-            pendingSound = event.getCurrentScreen() == null || event.getCurrentScreen() instanceof JournalInventoryScreen;
         }
+    }
+
+    /** The inventory key opens the journal menu as a normal networked menu open. */
+    @SubscribeEvent
+    public static void openJournal(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        var mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || mc.gameMode == null) return;
+        if (mc.player.isCreative() || mc.player.isSpectator()) return;
+        if (mc.options.keyInventory.consumeClick()) JournalUi.openJournal();
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
@@ -217,22 +209,21 @@ public final class JournalClient {
     @SubscribeEvent public static void init(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
         if (owned(screen) && pendingSound) {
-            var sound = screen instanceof BackpackScreen ? JournalSounds.BACKPACK_RUSTLE.get() : SoundEvents.BOOK_PAGE_TURN;
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0f, screen instanceof BackpackScreen ? 0.42f : 0.28f));
+            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0f, 0.28f));
             pendingSound = false;
         }
     }
 
     @SubscribeEvent public static void background(ScreenEvent.BackgroundRendered event) {
         Screen screen = event.getScreen();
-        if (!(screen instanceof JournalInventoryScreen || backpack(screen))) return;
+        if (!(screen instanceof JournalInventoryScreen)) return;
         var mc = Minecraft.getInstance();
         var g = event.getGuiGraphics();
         Layout l = Layout.forScreen(screen);
         if (compact(screen)) renderTabs(g, mc, screen);
         if (showRecord(screen) && !compact(screen)) {
             panel(g, l.x(), l.y(), l.width(), l.height());
-            renderJournal(g, mc, l, backpack(screen));
+            renderJournal(g, mc, l, equippedBackpack(mc));
         }
         if (showEmi(screen)) {
             panel(g, l.emiX(), l.y(), l.emiWidth(), l.height());
@@ -249,23 +240,23 @@ public final class JournalClient {
     }
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event) {
         Screen screen = event.getScreen();
-        if (!(screen instanceof JournalInventoryScreen || backpack(screen))) return;
+        if (!(screen instanceof JournalInventoryScreen)) return;
         var mc = Minecraft.getInstance();
         var g = event.getGuiGraphics();
         Layout l = Layout.forScreen(screen);
         if (showRecord(screen) && compact(screen)) {
             panel(g, l.x(), l.y(), l.width(), l.height());
-            renderJournal(g, mc, l, backpack(screen));
+            renderJournal(g, mc, l, equippedBackpack(mc));
         }
         if (showEmi(screen) && ModList.get().isLoaded("emi")) renderEmiNavigation(g, mc, screen);
-        if (!backpack(screen) || screen instanceof JournalBackpackScreen) {
+        {
             if (showInventory(screen) && !shortPanel(screen) || showTools(screen)) {
                 g.drawString(mc.font, "CURIOS", l.centerX() + equipmentCuriosX(l.centerWidth()),
                     centerTop(screen) + centerLayout(screen).curiosY() - 13, INK, false);
                 renderCurios(g, mc, l);
                 renderCurioTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
             }
-            for (Action action : actions(l, backpack(screen) || equippedBackpack(mc)))
+            for (Action action : actions(l, equippedBackpack(mc)))
                 if ((recordAction(action) ? showRecord(screen) : showTools(screen) || showInventory(screen) && !shortPanel(screen)) &&
                     (!compact(screen) || !recordAction(action) || action.y() >= l.y() + 3 && action.y() + action.height() <= l.y() + l.height() - 3))
                     drawAction(g, mc, action);
@@ -333,7 +324,7 @@ public final class JournalClient {
     @SubscribeEvent
     public static void compactPageKey(ScreenEvent.KeyPressed.Pre event) {
         Screen screen = event.getScreen();
-        if (!(screen instanceof JournalInventoryScreen || screen instanceof JournalBackpackScreen) || !compact(screen)) return;
+        if (!(screen instanceof JournalInventoryScreen) || !compact(screen)) return;
         int direction = event.getKeyCode() == GLFW.GLFW_KEY_PAGE_DOWN ? 1 :
             event.getKeyCode() == GLFW.GLFW_KEY_PAGE_UP ? -1 : 0;
         if (direction == 0) return;
@@ -620,7 +611,7 @@ public final class JournalClient {
     @SubscribeEvent public static void mouse(ScreenEvent.MouseButtonPressed.Pre event) {
         if (event.getButton() != 0 && event.getButton() != 1) return;
         Screen screen = event.getScreen();
-        if (!(screen instanceof JournalInventoryScreen || backpack(screen))) return;
+        if (!(screen instanceof JournalInventoryScreen)) return;
         Layout l = Layout.forScreen(screen);
         double x = event.getMouseX(), y = event.getMouseY();
         if (compact(screen) && event.getButton() == 0 && y >= 8 && y < 28) {
@@ -638,7 +629,7 @@ public final class JournalClient {
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0f, 0.24f));
             return;
         }
-        if (backpack(screen) && !(screen instanceof JournalBackpackScreen) || !showInventory(screen) && !showRecord(screen)) return;
+        if (!showInventory(screen) && !showRecord(screen)) return;
         if (event.getButton() != 0) {
             if (compact(screen) && showRecord(screen) && x >= l.x() && x < l.x() + l.width()
                 && y >= l.y() && y < l.y() + l.height()) event.setCanceled(true);
@@ -652,7 +643,7 @@ public final class JournalClient {
                 allocate(defs.get(i)); event.setCanceled(true); return;
             }
         }
-        for (Action action : actions(l, backpack(screen) || equippedBackpack(Minecraft.getInstance()))) if ((recordAction(action) ? showRecord(screen) &&
+        for (Action action : actions(l, equippedBackpack(Minecraft.getInstance()))) if ((recordAction(action) ? showRecord(screen) &&
             (!compact(screen) || action.y() >= l.y() + 3 && action.y() + action.height() <= l.y() + l.height() - 3) :
             showTools(screen) || showInventory(screen) && !shortPanel(screen)) && action.contains(x, y)) {
             action.run().run(); event.setCanceled(true); return;

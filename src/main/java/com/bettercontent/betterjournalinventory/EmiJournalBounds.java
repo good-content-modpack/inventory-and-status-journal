@@ -84,14 +84,6 @@ public final class EmiJournalBounds {
                 return new Bounds((journal.width - JournalClient.centerWidth(journal)) / 2, 8,
                     JournalClient.centerWidth(journal), journal.height - 16);
             });
-            EmiScreenBase.addScreenBoundsProvider(JournalBackpackScreen.class, journal -> {
-                if (JournalClient.compact(journal)) {
-                    int end = JournalClient.showEmi(journal) ? Math.max(0, JournalClient.emiPanelX(journal) - 8) : journal.width;
-                    return new Bounds(0, 0, end, journal.height);
-                }
-                return new Bounds((journal.width - JournalClient.centerWidth(journal)) / 2, 8,
-                    JournalClient.centerWidth(journal), journal.height - 16);
-            });
             providerRegistered = true;
         }
         if (original == null) {
@@ -190,7 +182,6 @@ public final class EmiJournalBounds {
     @SubscribeEvent
     public static void opening(ScreenEvent.Opening event) {
         if (original == null || event.getNewScreen() instanceof JournalInventoryScreen ||
-            event.getNewScreen() instanceof JournalBackpackScreen ||
             event.getNewScreen() instanceof net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen &&
                 event.getCurrentScreen() instanceof JournalInventoryScreen) return;
         restore();
@@ -200,7 +191,7 @@ public final class EmiJournalBounds {
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || original == null) return;
         Screen screen = Minecraft.getInstance().screen;
-        if (!(screen instanceof JournalInventoryScreen || screen instanceof JournalBackpackScreen)) restore();
+        if (!(screen instanceof JournalInventoryScreen)) restore();
     }
 
     private static void restore() {

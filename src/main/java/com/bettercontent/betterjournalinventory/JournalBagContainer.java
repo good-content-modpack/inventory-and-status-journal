@@ -17,7 +17,7 @@ import java.util.Optional;
  */
 public final class JournalBagContainer implements Container {
     /** Fixed block size so both peers always append identical slot counts. */
-    public static final int MAX_BAG_SLOTS = 256;
+    public static final int MAX_BAG_SLOTS = com.bettercontent.betterjournalinventory.core.BagFace.BAG_SLOTS;
 
     private final Player player;
 

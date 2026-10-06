@@ -2,10 +2,14 @@ package com.bettercontent.betterjournalinventory;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -19,6 +23,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 import java.util.ArrayList;
@@ -29,19 +34,20 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The journal's explicit inventory commands. All slot interaction itself runs
- * through vanilla menu click semantics on real slots — there is no custom
- * click, transfer or drag protocol any more.
+ * Mod entry point and the journal's explicit commands. All slot interaction
+ * runs through vanilla menu semantics on real slots; the only messages are the
+ * journal open request and the SORT/STACK/TRASH/UNDO actions.
  */
 @Mod(JournalUi.ID)
 public class JournalUi {
     static final String ID = "better_journal_inventory";
     static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID, "actions"),
-        () -> "3", "3"::equals, "3"::equals);
+        () -> "4", "4"::equals, "4"::equals);
     static final Map<UUID, ItemStack> TRASH = new HashMap<>();
 
     public JournalUi() {
         JournalSounds.SOUNDS.register(FMLJavaModLoadingContext.get().getModEventBus());
+        if (JournalMenus.JOURNAL == null) throw new IllegalStateException("journal menu failed to register");
         CHANNEL.messageBuilder(Action.class, 0, NetworkDirection.PLAY_TO_SERVER)
             .encoder((a, b) -> b.writeEnum(a.kind))
             .decoder(b -> new Action(b.readEnum(Kind.class)))
@@ -49,60 +55,61 @@ public class JournalUi {
                 c.get().enqueueWork(() -> handle(c.get().getSender(), a));
                 c.get().setPacketHandled(true);
             }).add();
+        CHANNEL.messageBuilder(OpenJournal.class, 1, NetworkDirection.PLAY_TO_SERVER)
+            .encoder((a, b) -> {})
+            .decoder(b -> new OpenJournal())
+            .consumerMainThread((a, c) -> {
+                c.get().enqueueWork(() -> openJournal(c.get().getSender()));
+                c.get().setPacketHandled(true);
+            }).add();
         MinecraftForge.EVENT_BUS.register(this);
     }
 
     enum Kind { SORT, STACK, TRASH, RESTORE }
     record Action(Kind kind) {}
+    record OpenJournal() {}
 
     static void send(Kind kind) { CHANNEL.sendToServer(new Action(kind)); }
 
-    /** Hotbar-then-bag insertion used by the player-inventory routing mixin. */
-    public static ItemStack insertOverflow(ServerPlayer player, ItemStack input) {
-        return PortableBackpack.insert(player, input);
+    /** The inventory key: the journal opens as a normal networked menu. */
+    static void openJournal() { CHANNEL.sendToServer(new OpenJournal()); }
+
+    private static void openJournal(ServerPlayer player) {
+        if (player == null || player.isCreative() || player.isSpectator()) return;
+        MenuProvider provider = new SimpleMenuProvider(
+            (id, inventory, owner) -> new JournalMenu(id, inventory),
+            Component.literal("Field Journal"));
+        player.openMenu(provider);
     }
 
     static void handle(ServerPlayer player, Action action) {
-        if (player == null || !(player.containerMenu instanceof InventoryMenu
-            || player.containerMenu instanceof net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer)
-            || !player.containerMenu.stillValid(player)) return;
-        List<Slot> slots = bagSlots(player.containerMenu);
+        if (player == null || !(player.containerMenu instanceof JournalMenu menu) || !menu.stillValid(player)) return;
+        List<Slot> slots = bagSlots(menu);
         switch (action.kind) {
             case SORT -> sort(player, slots);
             case STACK -> quickStack(player, slots);
             case TRASH -> {
-                ItemStack carried = player.containerMenu.getCarried();
+                ItemStack carried = menu.getCarried();
                 if (!carried.isEmpty() && !TRASH.containsKey(player.getUUID())) {
                     TRASH.put(player.getUUID(), carried.copy());
-                    player.containerMenu.setCarried(ItemStack.EMPTY);
+                    menu.setCarried(ItemStack.EMPTY);
                 }
             }
             case RESTORE -> {
-                if (player.containerMenu.getCarried().isEmpty()) {
+                if (menu.getCarried().isEmpty()) {
                     ItemStack old = TRASH.remove(player.getUUID());
-                    if (old != null && !old.isEmpty()) player.containerMenu.setCarried(old);
+                    if (old != null && !old.isEmpty()) menu.setCarried(old);
                 }
             }
         }
-        player.containerMenu.broadcastChanges();
+        menu.broadcastChanges();
     }
 
-    /** Menu slot ids backing the player's portable storage on the open menu. */
-    static List<Integer> bagSlotIds(AbstractContainerMenu menu) {
-        List<Integer> result = new ArrayList<>();
-        JournalMenuAccess access = (JournalMenuAccess) menu;
-        var plan = access.betterjournalinventory$plan();
-        if (plan != null) {
-            for (int i = 0; i < menu.slots.size(); i++)
-                if (plan.role(i) == com.bettercontent.betterjournalinventory.core.JournalRole.BAG) result.add(i);
-        }
-        return result;
-    }
-
-    /** Slots backing the player's portable storage on the open menu. */
-    static List<Slot> bagSlots(AbstractContainerMenu menu) {
+    /** Slots backing the player's portable storage in the journal menu. */
+    static List<Slot> bagSlots(JournalMenu menu) {
         List<Slot> result = new ArrayList<>();
-        for (int index : bagSlotIds(menu)) result.add(menu.getSlot(index));
+        for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + JournalMenu.BAG_COUNT; i++)
+            result.add(menu.getSlot(i));
         return result;
     }
 
@@ -158,7 +165,7 @@ public class JournalUi {
     @SubscribeEvent
     public void menuClosed(PlayerContainerEvent.Close event) {
         if (event.getEntity() instanceof ServerPlayer player
-            && !(player.containerMenu instanceof net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer))
+            && !(player.containerMenu instanceof JournalMenu))
             TRASH.remove(player.getUUID());
     }
 
