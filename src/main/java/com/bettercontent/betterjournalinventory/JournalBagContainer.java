@@ -87,9 +87,13 @@ public final class JournalBagContainer implements Container {
         return valid(index, handler) && handler.isItemValid(index, stack);
     }
 
+    public boolean isValidSlot(int index) {
+        return valid(index, live());
+    }
+
     public int slotLimit(int index) {
         InventoryHandler handler = live();
-        return valid(index, handler) ? handler.getSlotLimit(index) : 64;
+        return valid(index, handler) ? Math.max(0, handler.getSlotLimit(index)) : 0;
     }
 
     // ---- allocation-free statics for the hot Inventory routing mixin ----

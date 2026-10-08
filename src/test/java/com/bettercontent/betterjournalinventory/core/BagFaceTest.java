@@ -7,6 +7,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BagFaceTest {
     /** Minimal mutable stack: an item key plus a count. */
@@ -55,6 +56,33 @@ class BagFaceTest {
         assertEquals(-1, BagFace.bagSlotOf(8));
         assertEquals(-1, BagFace.bagSlotOf(36));
         assertTrue(BagFace.isMainFace(20) && !BagFace.isMainFace(36));
+    }
+
+    @Test
+    void virtualAndPickupViewsCannotEscapeTheSeventyTwoSlotCap() {
+        assertEquals(71, BagFace.bagSlotOf(BagFace.VIRTUAL_BASE + 71));
+        assertEquals(-1, BagFace.bagSlotOf(BagFace.VIRTUAL_BASE + 72));
+        assertEquals(-1, BagFace.bagSlotOf(Integer.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> BagFace.virtualOf(72));
+        assertThrows(IllegalArgumentException.class, () -> BagFace.virtualOf(-1));
+        assertEquals(72, BagFace.cappedCapacity(144));
+        assertEquals(0, BagFace.cappedCapacity(-1));
+        Face face = new Face(73);
+        for (int i=0;i<9;i++) face.hotbar[i]=new Stack("stone",64,64);
+        for (int i=0;i<72;i++) face.bag.set(i,new Stack("stone",64,64));
+        assertEquals(1, BagFace.pickup(face,new Stack("torch",1,64)).count());
+        assertTrue(face.bag.get(72).isEmpty());
+    }
+
+    @Test
+    void gatherAdapterClipsAllLoopsAndNativeSlotsValidateBackingStorage() throws Exception {
+        String adapter=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/bettercontent/betterjournalinventory/BagFaceBinding.java"));
+        assertTrue(adapter.contains("BagFace.cappedCapacity(handler.getSlots())"));
+        assertTrue(!adapter.contains("b < handler.getSlots()"));
+        String slots=java.nio.file.Files.readString(java.nio.file.Path.of("src/main/java/com/bettercontent/betterjournalinventory/mixin/InventoryFaceSlotMixin.java"));
+        assertTrue(slots.contains("BagFaceBinding.faceValid"));
+        assertTrue(slots.contains("method = \"mayPlace\""));
+        assertTrue(slots.contains("method = \"isActive\""));
     }
 
     @Test

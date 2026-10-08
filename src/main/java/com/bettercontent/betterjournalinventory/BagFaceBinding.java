@@ -33,6 +33,13 @@ public final class BagFaceBinding {
         return JournalBagContainer.handler(player);
     }
 
+    private static int capacity(InventoryHandler handler) {
+        return handler == null ? 0 : BagFace.cappedCapacity(handler.getSlots());
+    }
+    private static boolean valid(InventoryHandler handler, int index) {
+        return index >= 0 && index < capacity(handler);
+    }
+
     /** The two faces: hotbar (physical) and the live bag. */
     public static BagFace.Face face(Inventory inventory) {
         return new BagFace.Face() {
@@ -42,23 +49,23 @@ public final class BagFaceBinding {
             }
             @Override public int capacity() {
                 InventoryHandler handler = BagFaceBinding.bag(inventory.player).orElse(null);
-                return handler == null ? 0 : Math.min(handler.getSlots(), BagFace.BAG_SLOTS);
+                return BagFaceBinding.capacity(handler);
             }
             @Override public BagFace.ItemStackView bag(int b) {
                 InventoryHandler handler = BagFaceBinding.bag(inventory.player).orElse(null);
-                return new View(handler == null ? ItemStack.EMPTY : handler.getStackInSlot(b));
+                return new View(!valid(handler, b) ? ItemStack.EMPTY : handler.getStackInSlot(b));
             }
             @Override public void bagSet(int b, BagFace.ItemStackView stack) {
                 InventoryHandler handler = BagFaceBinding.bag(inventory.player).orElse(null);
-                if (handler != null && b < handler.getSlots()) handler.setStackInSlot(b, ((View) stack).stack);
+                if (valid(handler, b)) handler.setStackInSlot(b, ((View) stack).stack);
             }
             @Override public boolean bagMayPlace(int b, BagFace.ItemStackView stack) {
                 InventoryHandler handler = BagFaceBinding.bag(inventory.player).orElse(null);
-                return handler != null && b < handler.getSlots() && handler.isItemValid(b, ((View) stack).stack);
+                return valid(handler, b) && handler.isItemValid(b, ((View) stack).stack);
             }
             @Override public int bagLimit(int b) {
                 InventoryHandler handler = BagFaceBinding.bag(inventory.player).orElse(null);
-                return handler == null || b >= handler.getSlots() ? 64 : handler.getSlotLimit(b);
+                return !valid(handler, b) ? 0 : handler.getSlotLimit(b);
             }
         };
     }
@@ -78,7 +85,7 @@ public final class BagFaceBinding {
         if (bagIndex < 0) return null;
         if (stack.isEmpty()) return false;
         InventoryHandler handler = BagFaceBinding.bag(inventory.player).orElse(null);
-        if (handler == null || bagIndex >= handler.getSlots()) return false;
+        if (!valid(handler, bagIndex)) return false;
         ItemStack stored = handler.getStackInSlot(bagIndex);
         if (stored.isEmpty()) {
             if (!handler.isItemValid(bagIndex, stack)) return false;
@@ -101,14 +108,14 @@ public final class BagFaceBinding {
         int bagIndex = BagFace.bagSlotOf(index);
         if (bagIndex < 0) return null;
         InventoryHandler handler = bag(player).orElse(null);
-        return handler == null || bagIndex >= handler.getSlots() ? ItemStack.EMPTY : handler.getStackInSlot(bagIndex);
+        return !valid(handler, bagIndex) ? ItemStack.EMPTY : handler.getStackInSlot(bagIndex);
     }
 
     public static Boolean faceSet(Player player, int index, ItemStack stack) {
         int bagIndex = BagFace.bagSlotOf(index);
         if (bagIndex < 0) return null;
         InventoryHandler handler = bag(player).orElse(null);
-        if (handler != null && bagIndex < handler.getSlots()) handler.setStackInSlot(bagIndex, stack);
+        if (valid(handler, bagIndex)) handler.setStackInSlot(bagIndex, stack);
         else if (!stack.isEmpty() && !player.level().isClientSide) player.drop(stack, false);
         return true;
     }
@@ -117,14 +124,14 @@ public final class BagFaceBinding {
         int bagIndex = BagFace.bagSlotOf(index);
         if (bagIndex < 0) return null;
         InventoryHandler handler = bag(player).orElse(null);
-        return handler == null || bagIndex >= handler.getSlots() ? ItemStack.EMPTY : handler.extractItem(bagIndex, amount, false);
+        return !valid(handler, bagIndex) ? ItemStack.EMPTY : handler.extractItem(bagIndex, amount, false);
     }
 
     public static ItemStack faceTake(Player player, int index) {
         int bagIndex = BagFace.bagSlotOf(index);
         if (bagIndex < 0) return null;
         InventoryHandler handler = bag(player).orElse(null);
-        if (handler == null || bagIndex >= handler.getSlots()) return ItemStack.EMPTY;
+        if (!valid(handler, bagIndex)) return ItemStack.EMPTY;
         ItemStack stack = handler.getStackInSlot(bagIndex);
         if (stack.isEmpty()) return ItemStack.EMPTY;
         handler.setStackInSlot(bagIndex, ItemStack.EMPTY);
@@ -134,7 +141,7 @@ public final class BagFaceBinding {
     public static void faceRemoveStack(Player player, ItemStack stack) {
         InventoryHandler handler = bag(player).orElse(null);
         if (handler == null) return;
-        for (int i = 0; i < handler.getSlots() && !stack.isEmpty(); i++) {
+        for (int i = 0; i < capacity(handler) && !stack.isEmpty(); i++) {
             ItemStack stored = handler.getStackInSlot(i);
             if (!stored.isEmpty() && ItemStack.isSameItemSameTags(stored, stack)) {
                 int moved = Math.min(stored.getCount(), stack.getCount());
@@ -149,7 +156,7 @@ public final class BagFaceBinding {
         int bagIndex = BagFace.bagSlotOf(index);
         if (bagIndex < 0) return null;
         InventoryHandler handler = bag(player).orElse(null);
-        return handler != null && bagIndex < handler.getSlots() && handler.isItemValid(bagIndex, stack);
+        return valid(handler, bagIndex) && handler.isItemValid(bagIndex, stack);
     }
 
     /** Recipe-book gather view: hotbar plus the full bag. */
@@ -157,7 +164,7 @@ public final class BagFaceBinding {
         for (int i = 0; i < BagFace.HOTBAR; i++) contents.accountStack(inventory.items.get(i));
         InventoryHandler handler = bag(player).orElse(null);
         if (handler != null)
-            for (int b = 0; b < handler.getSlots(); b++) contents.accountStack(handler.getStackInSlot(b));
+            for (int b = 0; b < capacity(handler); b++) contents.accountStack(handler.getStackInSlot(b));
     }
 
     /** Recipe-book consume view: face or virtual index for any matching bag slot. */
@@ -169,7 +176,7 @@ public final class BagFaceBinding {
         }
         InventoryHandler handler = bag(player).orElse(null);
         if (handler != null)
-            for (int b = 0; b < handler.getSlots(); b++) {
+            for (int b = 0; b < capacity(handler); b++) {
                 ItemStack slot = handler.getStackInSlot(b);
                 if (!slot.isEmpty() && ItemStack.isSameItemSameTags(slot, stack))
                     return b < BagFace.WINDOW ? BagFace.MAIN_START + b : BagFace.virtualOf(b);
@@ -181,7 +188,7 @@ public final class BagFaceBinding {
         for (int i = 0; i < BagFace.HOTBAR; i++) if (inventory.items.get(i).isEmpty()) return i;
         InventoryHandler handler = bag(player).orElse(null);
         if (handler != null)
-            for (int b = 0; b < handler.getSlots(); b++) if (handler.getStackInSlot(b).isEmpty())
+            for (int b = 0; b < capacity(handler); b++) if (handler.getStackInSlot(b).isEmpty())
                 return b < BagFace.WINDOW ? BagFace.MAIN_START + b : BagFace.virtualOf(b);
         return -1;
     }
@@ -194,7 +201,7 @@ public final class BagFaceBinding {
         }
         InventoryHandler handler = bag(player).orElse(null);
         if (handler != null)
-            for (int b = 0; b < handler.getSlots(); b++) {
+            for (int b = 0; b < capacity(handler); b++) {
                 ItemStack slot = handler.getStackInSlot(b);
                 if (!slot.isEmpty() && ItemStack.isSameItemSameTags(slot, incoming)
                     && slot.getCount() < Math.min(slot.getMaxStackSize(), handler.getSlotLimit(b)))

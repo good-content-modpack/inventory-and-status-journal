@@ -51,7 +51,7 @@ public final class BagFace {
     }
 
     public static boolean isVirtual(int index) {
-        return index >= VIRTUAL_BASE;
+        return index >= VIRTUAL_BASE && index < VIRTUAL_BASE + BAG_SLOTS;
     }
 
     /** Bag slot behind an inventory index (main face or virtual), or -1. */
@@ -62,7 +62,12 @@ public final class BagFace {
     }
 
     public static int virtualOf(int bagIndex) {
+        if (bagIndex < 0 || bagIndex >= BAG_SLOTS) throw new IllegalArgumentException("bag index outside exposed capacity: " + bagIndex);
         return VIRTUAL_BASE + bagIndex;
+    }
+
+    public static int cappedCapacity(int physicalCapacity) {
+        return Math.max(0, Math.min(physicalCapacity, BAG_SLOTS));
     }
 
     // ---- routing ----
@@ -73,11 +78,12 @@ public final class BagFace {
      */
     public static ItemStackView pickup(Face face, ItemStackView stack) {
         ItemStackView remainder = stack.copy();
+        int capacity = cappedCapacity(face.capacity());
         for (int i = 0; i < HOTBAR && !remainder.isEmpty(); i++) remainder = mergeInto(face, false, i, remainder);
-        for (int b = 0; b < face.capacity() && !remainder.isEmpty(); b++) remainder = mergeInto(face, true, b, remainder);
+        for (int b = 0; b < capacity && !remainder.isEmpty(); b++) remainder = mergeInto(face, true, b, remainder);
         for (int i = 0; i < HOTBAR && !remainder.isEmpty(); i++)
             if (face.hotbar(i).isEmpty()) remainder = placeInto(face, false, i, remainder);
-        for (int b = 0; b < face.capacity() && !remainder.isEmpty(); b++)
+        for (int b = 0; b < capacity && !remainder.isEmpty(); b++)
             if (face.bag(b).isEmpty() && face.bagMayPlace(b, remainder)) remainder = placeInto(face, true, b, remainder);
         return remainder;
     }

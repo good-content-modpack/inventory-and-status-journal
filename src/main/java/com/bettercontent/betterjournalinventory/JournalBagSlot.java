@@ -14,13 +14,27 @@ public final class JournalBagSlot extends Slot {
     }
 
     @Override
+    public boolean mayPlace(ItemStack stack) {
+        return container.canPlaceItem(getSlotIndex(), stack);
+    }
+
+    @Override
+    public boolean isActive() {
+        return ((JournalBagContainer) container).isValidSlot(getSlotIndex());
+    }
+
+    @Override
+    public int getMaxStackSize() {
+        return Math.min(super.getMaxStackSize(), ((JournalBagContainer) container).slotLimit(getSlotIndex()));
+    }
+
+    @Override
     public int getMaxStackSize(ItemStack stack) {
-        int limit = ((JournalBagContainer) container).slotLimit(getSlotIndex());
-        return Math.min(super.getMaxStackSize(stack), limit);
+        return Math.min(getMaxStackSize(), stack.getMaxStackSize());
     }
 
     @Override
     public boolean mayPickup(Player player) {
-        return !getItem().isEmpty() && JournalBagContainer.handler(player).isPresent();
+        return isActive() && !getItem().isEmpty();
     }
 }

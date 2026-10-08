@@ -1,5 +1,6 @@
 package com.bettercontent.betterjournalinventory;
 
+import com.bettercontent.betterjournalinventory.core.JournalPacking;
 import com.bettercontent.bettercompatfixes.compat.epicfight.StyleScreen;
 import com.bettercontent.bettercompatfixes.compat.epicfight.StyleClientState;
 import com.bettercontent.betterdeathsdoor.client.ClientRevivalState;
@@ -85,13 +86,13 @@ public final class JournalClient {
     }
     static int centerWidth(Screen screen) {
         if (!(screen instanceof JournalInventoryScreen)) return 218;
-        return Math.min(Math.max(218, 16 + BAG_COLUMNS * 20), screen.width - 16);
+        return JournalPacking.centerWidth(screen.width);
     }
     static boolean compact(Screen screen) {
         return screen instanceof JournalInventoryScreen
-            && screen.width < centerWidth(screen) + 496;
+            && JournalPacking.compact(screen.width);
     }
-    static boolean shortPanel(Screen screen) { return compact(screen) && panelHeight(screen) < centerLayout(screen).minimumHeight(); }
+    static boolean shortPanel(Screen screen) { return compact(screen) && centerLayout(screen).toolsPage(panelHeight(screen)); }
     static boolean showInventory(Screen screen) { return !compact(screen) || compactPage == Page.INVENTORY; }
     static boolean showRecord(Screen screen) { return !compact(screen) || compactPage == Page.RECORD; }
     static boolean showEmi(Screen screen) { return !compact(screen) || compactPage == Page.EMI; }
@@ -101,15 +102,8 @@ public final class JournalClient {
     static int centerTop(Screen screen) {
         return panelTop(screen) + Math.max(0, (panelHeight(screen) - centerLayout(screen).height()) / 2);
     }
-    /** All center coordinates are relative to the panel top. Only storage consumes variable height. */
-    record CenterLayout(int height, int minimumHeight, int columns, int storageRows, int visibleStorageRows,
-                        int storageY, int upgradeY, int hotbarY, int craftY, int curiosY, int actionY) {
-        boolean storageScrolls() { return visibleStorageRows < storageRows; }
-    }
-    static int equipmentCraftX(int width) { return (width - 190) / 2; }
-    static int equipmentArmorX(int width) { return equipmentCraftX(width) + 65; }
-    static int equipmentCuriosX(int width) { return equipmentArmorX(width) + 45; }
-    static CenterLayout centerLayout(Screen screen) {
+    /** One menu-relative packing drives real slots, chrome, labels and hover regions. */
+    static JournalPacking.Layout centerLayout(Screen screen) {
         int storage = 0;
         if (screen instanceof JournalInventoryScreen) {
             var player = Minecraft.getInstance().player;
@@ -118,29 +112,10 @@ public final class JournalClient {
         }
         return centerLayout(screen, storage, 0);
     }
-    static CenterLayout centerLayout(Screen screen, int storage, int upgrades) {
-        int columns = BAG_COLUMNS;
-        boolean hasBag = storage > 0;
-        int storageRows = (storage + columns - 1) / columns;
-        int upgradeRows = 0;
+    static JournalPacking.Layout centerLayout(Screen screen, int storage, int upgrades) {
         var player = Minecraft.getInstance().player;
         int curios = player == null ? 12 : Math.min(curioSlotCount(player), JournalMenu.CURIOS_COUNT);
-        int equipmentRows = Math.max(2, (curios + 3) / 4);
-        int fixed = 25 + (storageRows > 0 ? 19 : 0)
-            + 41 + 21 + equipmentRows * 20 + (hasBag ? 48 : 26);
-        int minimum = fixed + (storageRows > 0 ? 20 : 0);
-        int visible = storageRows; // nothing scrolls: the grid is sized to the bag
-        int cursor = 25;
-        int storageY = 0;
-        if (storageRows > 0) { storageY = 44; cursor = storageY + visible * 20; }
-        int upgradeY = 0;
-        int hotbarY = cursor + 13; cursor = hotbarY + 28;
-        int craftY = cursor + 13;
-        int curiosY = craftY;
-        cursor = craftY + equipmentRows * 20 + 8;
-        int actionY = cursor;
-        return new CenterLayout(Math.min(panelHeight(screen), actionY + (hasBag ? 48 : 26)), minimum, columns, storageRows, visible,
-            storageY, upgradeY, hotbarY, craftY, curiosY, actionY);
+        return JournalPacking.pack(centerWidth(screen), panelHeight(screen), storage, curios, compact(screen));
     }
     static int emiRightInset(Screen screen) {
         Layout l = Layout.forScreen(screen);
@@ -250,9 +225,9 @@ public final class JournalClient {
         }
         if (showEmi(screen) && ModList.get().isLoaded("emi")) renderEmiNavigation(g, mc, screen);
         {
-            if (showInventory(screen) && !shortPanel(screen) || showTools(screen)) {
-                g.drawString(mc.font, "CURIOS", l.centerX() + equipmentCuriosX(l.centerWidth()),
-                    centerTop(screen) + centerLayout(screen).curiosY() - 13, INK, false);
+            if (showInventory(screen)) {
+                g.drawString(mc.font, "CURIOS", l.centerX() + centerLayout(screen).curiosX(),
+                    centerTop(screen) + centerLayout(screen).craftY() - 13, INK, false);
                 renderCurios(g, mc, l);
                 renderCurioTooltip(g, mc, l, event.getMouseX(), event.getMouseY());
             }
@@ -537,10 +512,10 @@ public final class JournalClient {
     private static void renderCurios(GuiGraphics g, Minecraft mc, Layout l) {
         // Items are drawn by the real curio menu slots at these exact cells.
         List<CurioCell> cells = curioCells(mc);
-        int columns = 4;
-        int startX = l.centerX() + equipmentCuriosX(l.centerWidth());
+        var layout = centerLayout(mc.screen);
         for (CurioCell cell : cells) {
-            int x = startX + (cell.order() % columns) * 20, y = centerTop(mc.screen) + centerLayout(mc.screen).curiosY() + (cell.order() / columns) * 20;
+            var position = layout.curio(cell.order());
+            int x = l.centerX() + position.x(), y = centerTop(mc.screen) + position.y();
             g.fill(x, y, x + 16, y + 16,
                 cell.stack().isEmpty() ? 0xffb7ad92 : FIELD);
             g.fill(x, y, x + 16, y + 1, RULE);
@@ -558,16 +533,18 @@ public final class JournalClient {
     }
     private static int curioIndex(Layout l, double mx, double my, Minecraft mc) {
         List<CurioCell> cells = curioCells(mc);
-        int columns = 4;
-        int startX = l.centerX() + equipmentCuriosX(l.centerWidth());
+        var layout = centerLayout(mc.screen);
         for (int i = 0; i < cells.size(); i++) {
-            int x = startX + (i % columns) * 20, y = centerTop(mc.screen) + centerLayout(mc.screen).curiosY() + (i / columns) * 20;
+            var position = layout.curio(i);
+            int x = l.centerX() + position.x(), y = centerTop(mc.screen) + position.y();
             if (mx >= x && mx < x + 16 && my >= y && my < y + 16) return i;
         }
         return -1;
     }
     private static List<Action> actions(Layout l, boolean hasBag) {
-        int x = l.centerX() + (l.centerWidth() - 202) / 2, y = centerTop(Minecraft.getInstance().screen) + centerLayout(Minecraft.getInstance().screen).actionY();
+        Screen screen = Minecraft.getInstance().screen;
+        int x = l.centerX() + (l.centerWidth() - 202) / 2;
+        int y = centerTop(screen) + centerLayout(screen).controlsY(showTools(screen));
         List<Action> actions = new ArrayList<>();
         int recordOffset = Minecraft.getInstance().screen != null && compact(Minecraft.getInstance().screen) ? recordScroll : 0;
         int recordButtonWidth = (l.innerWidth() - 12) / 2;
@@ -629,7 +606,7 @@ public final class JournalClient {
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0f, 0.24f));
             return;
         }
-        if (!showInventory(screen) && !showRecord(screen)) return;
+        if (!showInventory(screen) && !showRecord(screen) && !showTools(screen)) return;
         if (event.getButton() != 0) {
             if (compact(screen) && showRecord(screen) && x >= l.x() && x < l.x() + l.width()
                 && y >= l.y() && y < l.y() + l.height()) event.setCanceled(true);

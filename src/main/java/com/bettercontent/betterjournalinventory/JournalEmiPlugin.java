@@ -1,9 +1,11 @@
 package com.bettercontent.betterjournalinventory;
 
+import com.bettercontent.betterjournalinventory.core.EmiCraftingTargets;
 import dev.emi.emi.api.EmiEntrypoint;
 import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.recipe.EmiRecipe;
+import dev.emi.emi.api.recipe.EmiCraftingRecipe;
 import dev.emi.emi.api.recipe.handler.StandardRecipeHandler;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.MenuType;
@@ -52,6 +54,21 @@ public final class JournalEmiPlugin implements EmiPlugin {
 
         @Override
         public List<Slot> getCraftingSlots(JournalMenu menu) {
+            // EMI pads shaped ingredients to a 3x3 list, even for a 2x2 recipe.
+            // Match its native InventoryRecipeHandler: missing cells are null, not
+            // compacted away (otherwise ingredient index 4 has no destination).
+            return EmiCraftingTargets.forRecipe(physicalCraftingSlots(menu), false);
+        }
+
+        @Override
+        public List<Slot> getCraftingSlots(EmiRecipe recipe, JournalMenu menu) {
+            // Shapeless EMI inputs are compact; do not introduce the shaped null gap.
+            if (recipe instanceof EmiCraftingRecipe crafting && crafting.shapeless)
+                return EmiCraftingTargets.forRecipe(physicalCraftingSlots(menu), true);
+            return getCraftingSlots(menu);
+        }
+
+        private List<Slot> physicalCraftingSlots(JournalMenu menu) {
             List<Slot> slots = new ArrayList<>();
             for (int i = JournalMenu.CRAFT_START; i < JournalMenu.HOTBAR_START; i++)
                 slots.add(menu.getSlot(i));

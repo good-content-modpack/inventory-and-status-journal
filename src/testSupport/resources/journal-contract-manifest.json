@@ -1,0 +1,823 @@
+{
+  "schema": "bc.journal.manifest.v1",
+  "sentinel": [
+    {
+      "id": "transfer.foreign_no_bag",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.pickup_split_merge",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.nbt_distinct",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.number_swap",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.throw",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.left_drag",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.right_drag",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.collect",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.pickup_overflow",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.bag_replace",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_chest",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_crafting",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_furnace",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_surplus",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_sophisticated",
+      "layer": "server"
+    },
+    {
+      "id": "client.open",
+      "layer": "client"
+    },
+    {
+      "id": "client.shift_canvas",
+      "layer": "client"
+    },
+    {
+      "id": "client.reopen",
+      "layer": "client"
+    },
+    {
+      "id": "client.number_swap",
+      "layer": "client"
+    },
+    {
+      "id": "client.emi_fill",
+      "layer": "client"
+    },
+    {
+      "id": "client.recipe_fill",
+      "layer": "client"
+    },
+    {
+      "id": "client.bag_replace",
+      "layer": "client"
+    }
+  ],
+  "full": [
+    {
+      "id": "transfer.foreign_no_bag",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.cap_limit",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.capacity_one.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.capacity_one.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.capacity_one.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.none.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.backpack.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.copper_backpack.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.iron_backpack.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.gold_backpack.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.diamond_backpack.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.empty.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.empty.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.empty.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.matching.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.matching.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.matching.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.bag_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.bag_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.bag_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.hotbar_full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.hotbar_full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.hotbar_full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.full.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.full.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.full.honey",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.boundary.planks",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.boundary.canvas",
+      "layer": "server"
+    },
+    {
+      "id": "craft.netherite_backpack.boundary.honey",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.pickup_split_merge",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.nbt_distinct",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.number_swap",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.throw",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.left_drag",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.right_drag",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.collect",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.pickup_overflow",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.bag_replace",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_chest",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_crafting",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_furnace",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_surplus",
+      "layer": "server"
+    },
+    {
+      "id": "transfer.foreign_sophisticated",
+      "layer": "server"
+    },
+    {
+      "id": "client.open",
+      "layer": "client"
+    },
+    {
+      "id": "client.shift_canvas",
+      "layer": "client"
+    },
+    {
+      "id": "client.reopen",
+      "layer": "client"
+    },
+    {
+      "id": "client.number_swap",
+      "layer": "client"
+    },
+    {
+      "id": "client.emi_fill",
+      "layer": "client"
+    },
+    {
+      "id": "client.recipe_fill",
+      "layer": "client"
+    },
+    {
+      "id": "client.bag_replace",
+      "layer": "client"
+    },
+    {
+      "id": "client.geometry_wide",
+      "layer": "client"
+    },
+    {
+      "id": "client.geometry_compact",
+      "layer": "client"
+    }
+  ]
+}

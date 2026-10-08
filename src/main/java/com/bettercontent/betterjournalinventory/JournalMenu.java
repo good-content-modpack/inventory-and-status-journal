@@ -1,6 +1,7 @@
 package com.bettercontent.betterjournalinventory;
 
 import com.bettercontent.betterjournalinventory.core.BagFace;
+import com.bettercontent.betterjournalinventory.core.CraftingCapacity;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -84,19 +85,18 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
         int bagEnd = BAG_START + BAG_COUNT;
         int hotbarEnd = HOTBAR_START + HOTBAR_COUNT;
         if (index == RESULT) {
-            if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
-                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
+            // ResultSlot.onTake consumes one complete recipe. Never partially move its output
+            // and then let vanilla consume inputs/drop the remainder when total storage is full.
+            if (!canFitCraftResult(live) || !moveToStorage(live)) return ItemStack.EMPTY;
             slot.onQuickCraft(live, moved);
         } else if (index >= CRAFT_START && index < HOTBAR_START) {
-            if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
-                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
+            if (!moveToStorage(live)) return ItemStack.EMPTY;
         } else if (equip.getType() == EquipmentSlot.Type.ARMOR) {
             int armorSlot = ARMOR_START + (EquipmentSlot.HEAD.getIndex() - equip.getIndex());
             if (armorSlot >= ARMOR_START && armorSlot < OFFHAND && !this.slots.get(armorSlot).hasItem()
                 && this.slots.get(armorSlot).mayPlace(live)) {
                 if (!this.moveItemStackTo(live, armorSlot, armorSlot + 1, false)) return ItemStack.EMPTY;
-            } else if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
-                && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
+            } else if (!moveToStorage(live)) return ItemStack.EMPTY;
         } else if (equip == EquipmentSlot.OFFHAND && !this.slots.get(OFFHAND).hasItem()
             && this.slots.get(OFFHAND).mayPlace(live)) {
             if (!this.moveItemStackTo(live, OFFHAND, OFFHAND + 1, false)) return ItemStack.EMPTY;
@@ -104,8 +104,7 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
             if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)) return ItemStack.EMPTY;
         } else if (index >= BAG_START && index < bagEnd) {
             if (!this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) return ItemStack.EMPTY;
-        } else if (!this.moveItemStackTo(live, BAG_START, bagEnd, false)
-            && !this.moveItemStackTo(live, HOTBAR_START, hotbarEnd, false)) {
+        } else if (!moveToStorage(live)) {
             return ItemStack.EMPTY;
         }
         if (live.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
@@ -114,6 +113,27 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
         slot.onTake(player, live);
         if (index == RESULT) player.drop(live, false);
         return moved;
+    }
+
+    /** Vanilla movement remains responsible for merging, placement and change notifications. */
+    private boolean moveToStorage(ItemStack stack) {
+        boolean moved = this.moveItemStackTo(stack, BAG_START, BAG_START + BAG_COUNT, false);
+        // A successful bag merge can still leave a remainder: do not short-circuit the hotbar.
+        if (!stack.isEmpty()) moved = this.moveItemStackTo(stack, HOTBAR_START, HOTBAR_START + HOTBAR_COUNT, false) || moved;
+        return moved;
+    }
+
+    private boolean canFitCraftResult(ItemStack output) {
+        int[] capacities = new int[BAG_COUNT + HOTBAR_COUNT];
+        for (int i = 0; i < capacities.length; i++) {
+            int index = i < BAG_COUNT ? BAG_START + i : HOTBAR_START + i - BAG_COUNT;
+            Slot target = this.slots.get(index);
+            ItemStack present = target.getItem();
+            capacities[i] = CraftingCapacity.available(target.isActive() && target.mayPlace(output),
+                present.isEmpty(), ItemStack.isSameItemSameTags(present, output), present.getCount(),
+                target.getMaxStackSize(output), output.getMaxStackSize());
+        }
+        return CraftingCapacity.fits(output.getCount(), capacities);
     }
 
     // ---- crafting: vanilla's own recompute ----

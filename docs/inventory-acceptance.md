@@ -1,48 +1,61 @@
-# Inventory acceptance matrix
+# Journal inventory acceptance
 
-Use a fresh test world and the same player on a local server and a dedicated server. Keep the candidate JAR and screen resolution recorded with each run. Pointer actions in this matrix require a human; the pack harness does not synthesize mouse movement or clicks.
+Inventory acceptance has four independent results: **server semantics**, **client synchronization**,
+**persistence**, and **manual visual/pointer acceptance**. Passing an internal menu test does not
+certify pixels, hover targeting, or a mouse gesture. Automated mouse movement/clicks are prohibited.
 
-For every screen below, capture screenshots in the dark journal theme at 1920×1080 and one compact resolution. Verify slot alignment, labels, hover tooltips, carried stack rendering, EMI overlap, scroll bounds, and that no 27-slot vanilla player grid remains visible. Record any unsupported menu class shown by the transfer warning.
+## Automated contracts
 
-| Surface | Storage and visual checks | Interaction checks |
-| --- | --- | --- |
-| Journal, no backpack | Hotbar, armor, offhand, craft and Curios visible; no empty bag panel | Open and close with inventory key and Escape; all buttons including Stats, Plan, Mend, Stances, Trash, Undo |
-| Journal, equipped backpack | Bag grid and scroll at each backpack tier | Left/right pickup, split, merge, swap, shift transfer both ways, number keys, left/right drag, SORT, STACK, Trash, Undo |
-| Direct backpack screen | Storage, upgrades, hotbar, craft and equipment visible | Left/right, shift, number keys, drag, upgrade controls, close/reopen |
-| Chest and barrel | Bag panel beside native storage; hidden player grid | Shift transfer both ways, bag click and drag, number keys, container close/reopen |
-| Crafting table and furnace | Bag panel beside native inputs/results; hidden player grid | Result shift transfer, bag to input, hotbar number keys, recipe changes |
-| Anvil, smithing and enchanting | Bag panel and controls unobscured | Inputs, output and bag transfers; invalid items rejected |
-| Modded machine and storage menus | Panel layout, hotbar validation, explicit transfer warning if unsupported | Inputs, outputs, filters, ghost slots, upgrades, shift transfer |
-| Creative inventory and search tabs | Only nine portable player slots plus bag panel | Palette shift insertion fills hotbar then bag; click, drag, number key and clear paths |
-| EMI recipe viewer from R and U | Recipe card, tabs, navigation and tooltips match current theme | Open from journal, back/forward, page/category buttons, return to same journal/menu |
+`./gradlew verifyFull stageRuntimeJar` builds production and the separate fixture-only
+`build/libs/better-journal-test-support.jar`, runs JVM accounting/routing/registration tests, and
+checks test-support exclusion. The support mod is installed only in disposable pack fixtures;
+it must never enter pack `mods/`, production JARs, or release ZIPs.
 
-## Vanilla parity checklist (journal rewrite acceptance)
+The pack facade supports `./test.main.kts dist --target journal-inventory` (sentinels) and
+`./test.main.kts debug --target journal-inventory` (full matrix and dedicated persistence).
+Fresh candidates use the authorized `release.main.kts` workflow. Preserve each failed fixture
+and its candidate/support hashes before retrying.
 
-Every journal-treated surface must be indistinguishable from a vanilla inventory in outcome and
-feel. Run each operation side by side on a reference vanilla inventory and on the listed journal
-surface and compare results:
+- Stack accounting includes complete stack NBT, counts, physical bag storage once (not inventory
+  aliases), grid, cursor, equipment, native containers, and scenario drops. Result previews are
+  not owned items. Crafting checks explicit recipe deltas, including containers/remainders.
+- Matrix cases cover no bag and basic/copper/iron/gold/diamond/netherite bags, empty/matching/full
+  destinations, capacity limits, repeated crafting, planks/canvas/honey recipes resolved from
+  the loaded recipe manager, and visible-first destinations.
+- Shared operations cover split/merge/place, NBT-distinct stacks, number swap, throw, both drag
+  modes, collect, overflow, replacement, and representative native chest/crafting/furnace menus.
+- The client driver opens with the normal inventory key and dispatches clicks/recipe requests
+  through the normal client game-mode/network path. Correlated snapshots after synchronization
+  compare server and client slot identity, stack NBT/counts and cursor; EMI fill executes the
+  registered public handler rather than merely checking a registration log line.
+- Dedicated reconnect/restart and integrated-server save/reopen checkpoints persist real
+  shift-crafted output merged into existing storage, labeled bag/hotbar stacks, and UUID/NBT.
+  These are separately reported from ordinary world-marker persistence; their pass must be
+  established by the corresponding runtime evidence, not inferred from a successful save.
 
-1. Pick up, place in an arbitrary cell, split (right click), merge and swap stacks.
-2. Left drag (even split) and right drag (one per cell), including drags spanning bag, hotbar and
-   native container cells in one gesture.
-3. Shift-click in both directions (container ↔ bag, hotbar ↔ bag), verifying the deterministic
-   order: container source fills hotbar then bag; bag source fills container then hotbar; hotbar
-   source fills bag then container.
-4. Number-key swap with hovered bag or curio cells; drop-key throw from any cell.
-5. Recipe book: click-to-fill and craft-all with ingredients that exist only in the backpack.
-6. Full-inventory pickup overflow returns to the world only when hotbar and bag are both full.
-7. EMI R and U open recipes and usages for: bag cells, curio cells, armor/offhand cells and craft
-   cells on every surface in the matrix; EMI recipe fill (R) writes into bag slots.
-8. Screenshot assertion: on every journal-treated surface (dark journal theme, 1920×1080 and one
-   compact resolution) no vanilla player-grid cell is visible anywhere.
-9. Toggle the surface conformance overlay (F9) on each surface and record the reported
-   `SurfaceModel` kind, slot ranges and denylist reason with the run.
+The current bag block is **fixed, up to 72 cells, without storage scrolling**. Foreign menus
+use their native player-main face plus surplus slots. Exotic/unsupported menus remain native
+with an explicit warning. No custom portable prediction/action protocol remains.
 
-Run the following sequences with an empty bag, a full bag, a partially filled hotbar, and a full hotbar. Check item counts on both client and server after each action, including after reopening the screen:
+## Human acceptance (exact final candidate required)
 
-1. Equip, unequip, requip, close, reopen; repeat rapidly and across a server round trip. Confirm no freeze, stale bag contents, duplicate or lost item, or crash.
-2. Open while Curios and bag contents are still syncing. Make a bag action immediately; verify the predicted view reconciles to the server result without an opening screen.
-3. Pick up matching and nonmatching items with empty, partial and full hotbar and bag. Check that overflow returns to the world when both are full.
-4. Click or drag while the bag is removed or replaced, and while the menu is closed. Confirm stale packets are rejected and the newly equipped bag is untouched.
-5. Disconnect and reconnect, switch worlds, and resize the window while holding a stack. Confirm cursor and bag state survive or reconcile correctly.
-6. Verify all visible buttons and controls with screenshots before and after each push. Record the first incorrect frame and the server item counts for any failure.
+Record candidate ZIP and journal JAR hashes, recipe ID, backpack tier/capacity, storage/hotbar
+occupancy, resolution and scenario. Use a disposable world, never a player-owned save.
+Run at **1920×1080 and 1280×720**, with **no bag, basic bag and largest supported bag**.
+
+| Surface | Pointer/visual checks |
+| --- | --- |
+| Journal crafting | Shift-click an actual hovered result; output appears in a reachable cell; one and repeated crafts; empty, matching, partial and full capacity; inputs/remainders correct; close/reopen retains items |
+| Journal storage | Pickup/place, split/merge, number keys, left/right drag, double-click collect; cursor remains above chrome; all active destinations visible |
+| EMI and recipe book | Actual fill button, R/U on bag/craft/armor/Curios cells, recipe navigation/return, fill/craft-all using bag-only ingredients beyond cell 27 |
+| Chest/crafting/furnace and Sophisticated storage | Cross-surface dragging and shift transfer, native controls unobscured, no unexpected player-grid duplication, filters/upgrades remain native |
+| Equipment/Curios | Equip/unequip callbacks and effects; backpack replacement mid-menu; old bag contents preserved |
+| Native creative | Palette insertion and native creative behavior; no survival-menu assumptions |
+| Lifecycle | Resize while carrying, reconnect, save/reopen, death dropping bag with contents in a disposable world |
+| Controls | Stats, Plan, Mend, Stances, Sort, Stack, Trash, Undo; readable labels, no overlays hiding results or carried items |
+
+Keep native before/after screenshots **and state evidence**; a screenshot alone does not prove
+an interaction. Capture first incorrect frame and authoritative item counts on failure. Record
+unsupported menu warnings. If the human gate is unavailable, report **visual acceptance pending**,
+not complete inventory signoff. The original build-398 report still requires exact human-pointer
+reproduction unless that case is explicitly observed; an internal regression is not a substitute.
