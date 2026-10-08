@@ -50,5 +50,14 @@ class NativeCraftingReturnTest {
         assertTrue(fixture.contains("blocked native return changed crafting input"));
         assertTrue(fixture.contains("blocked native return moved page"));
         assertFalse(fixture.contains("glfwSetWindowSize"));
+        String setup = fixture.substring(fixture.indexOf("void prepareForeignEmi"),
+                fixture.indexOf("int foreignEmiDestinationSlot"));
+        assertTrue(setup.contains("table.getMenuProvider(p.serverLevel(), foreignCraftingPos)"));
+        assertTrue(setup.contains("p.containerMenu.stillValid(p)"));
+        assertTrue(setup.contains("original.isAir()"));
+        assertFalse(setup.contains("ContainerLevelAccess.NULL"));
+        assertFalse(setup.contains("slotsChanged("));
+        assertFalse(setup.contains("getSlot(0).set("));
+        assertTrue(fixture.contains("fixture crafting block restoration mismatch"));
     }
 }

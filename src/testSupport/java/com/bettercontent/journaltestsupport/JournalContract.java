@@ -108,6 +108,8 @@ public final class JournalContract {
         UUID sameNativeId; final Map<Integer, ItemStack> sameNativeBaseline = new TreeMap<>();
         ItemStack foreignEmiReturned; int foreignEmiSource, foreignEmiDestination;
         boolean foreignEmiBackgroundInserted;
+        net.minecraft.core.BlockPos foreignCraftingPos;
+        net.minecraft.world.level.block.state.BlockState foreignCraftingOriginal;
         Session(ServerPlayer p, String run, String mode) throws Exception {
             this.p = p; this.run = run; this.mode = mode;
             initialMode=p.gameMode.getGameModeForPlayer();initialNoGravity=p.isNoGravity();initialInvulnerable=p.isInvulnerable();
@@ -488,7 +490,27 @@ public final class JournalContract {
             p.closeContainer();
             var bag=FixtureBackpack.equipped(p).orElseThrow().slots();
             require(bag.getSlots()>27,"foreign EMI needs full native capacity");
-            p.openMenu(new SimpleMenuProvider((n,inv,owner)->new CraftingMenu(n,inv,ContainerLevelAccess.NULL),Component.literal("Native crafting EMI fixture")));
+            if (foreignCraftingPos == null) {
+                for (var offset : List.of(new net.minecraft.core.BlockPos(2, 0, 0),
+                        new net.minecraft.core.BlockPos(2, 2, 0), new net.minecraft.core.BlockPos(-2, 2, 0),
+                        new net.minecraft.core.BlockPos(0, 3, 2), new net.minecraft.core.BlockPos(0, 3, -2))) {
+                    var candidate = p.blockPosition().offset(offset);
+                    var original = p.serverLevel().getBlockState(candidate);
+                    if (!original.isAir() || p.serverLevel().getBlockEntity(candidate) != null) continue;
+                    foreignCraftingPos = candidate;
+                    foreignCraftingOriginal = original;
+                    break;
+                }
+                require(foreignCraftingPos != null, "native crafting fixture requires an unowned empty nearby block");
+                require(p.serverLevel().setBlockAndUpdate(foreignCraftingPos,
+                    net.minecraft.world.level.block.Blocks.CRAFTING_TABLE.defaultBlockState()), "fixture crafting table placement failed");
+            }
+            var table = p.serverLevel().getBlockState(foreignCraftingPos);
+            require(table.is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE), "fixture native crafting table missing");
+            p.openMenu(Objects.requireNonNull(table.getMenuProvider(p.serverLevel(), foreignCraftingPos),
+                "native crafting table provider absent"));
+            require(p.containerMenu instanceof CraftingMenu && p.containerMenu.stillValid(p),
+                "native crafting table did not open a valid crafting menu");
             foreignEmiSource=bag.getSlots()-2;foreignEmiDestination=bag.getSlots()-1;
             for(int i=0;i<bag.getSlots();i++) {
                 ItemStack stone=new ItemStack(Items.STONE);
@@ -777,7 +799,15 @@ public final class JournalContract {
         }
         void finish() {
             try {
-                p.closeContainer();cleanEntities();var inv=p.getInventory();int n=0;
+                p.closeContainer();cleanEntities();
+                if (foreignCraftingPos != null && foreignCraftingOriginal != null) {
+                    require(p.serverLevel().getBlockState(foreignCraftingPos).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE),
+                        "fixture crafting table changed before cleanup");
+                    p.serverLevel().setBlockAndUpdate(foreignCraftingPos, foreignCraftingOriginal);
+                    require(p.serverLevel().getBlockState(foreignCraftingPos).equals(foreignCraftingOriginal),
+                        "fixture crafting block restoration mismatch");
+                }
+                var inv=p.getInventory();int n=0;
                 for(int i=0;i<inv.items.size();i++)inv.items.set(i,physical.get(n++).copy());
                 for(int i=0;i<inv.armor.size();i++)inv.armor.set(i,physical.get(n++).copy());
                 for(int i=0;i<inv.offhand.size();i++)inv.offhand.set(i,physical.get(n++).copy());
