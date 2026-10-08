@@ -218,13 +218,18 @@ public final class JournalContract {
             menu.slotsChanged(menu.getSlot(JournalMenu.CRAFT_START).container);
             require(recipe.matches((CraftingContainer)menu.getSlot(JournalMenu.CRAFT_START).container, p.level()), "seed does not match " + recipe.getId());
         }
-        long capacity(ItemStack output) {
-            long n = 0;
-            for (ItemStack stack : storage()) {
-                if (stack.isEmpty()) n += output.getMaxStackSize();
-                else if (ItemStack.isSameItemSameTags(stack, output)) n += output.getMaxStackSize() - stack.getCount();
-            }
-            return n;
+        CraftingExpectation.Stack model(ItemStack stack) {
+            return new CraftingExpectation.Stack(key(stack), stack.getCount(), stack.getMaxStackSize());
+        }
+        int expectedCrafts(List<ItemStack> inputs, List<ItemStack> remainders, ItemStack output, int attempts) {
+            var bag = new ArrayList<CraftingExpectation.Stack>();
+            JournalBagContainer.handler(p).ifPresent(h -> {
+                for (int i=0;i<Math.min(h.getSlots(),JournalMenu.BAG_COUNT);i++) bag.add(model(h.getStackInSlot(i)));
+            });
+            var hotbar = new ArrayList<CraftingExpectation.Stack>();
+            for (int i=0;i<9;i++) hotbar.add(model(p.getInventory().getItem(i)));
+            return CraftingExpectation.crafts(bag, hotbar, inputs.stream().map(this::model).toList(),
+                remainders.stream().map(this::model).toList(), model(output), attempts);
         }
         void fill(String state, ItemStack output) {
             boolean bagFull = Set.of("bag_full", "full", "boundary", "capacity_one").contains(state);
@@ -247,7 +252,7 @@ public final class JournalContract {
             var grid = (CraftingContainer)menu.getSlot(JournalMenu.CRAFT_START).container;
             var inputs = new ArrayList<ItemStack>(); for (int i = 0; i < 4; i++) inputs.add(grid.getItem(i).copy());
             var remainders = recipe.getRemainingItems(grid);
-            int expectedCrafts = (int)Math.min(quantity, capacity(output) / output.getCount());
+            int expectedCrafts = expectedCrafts(inputs, remainders, output, quantity);
             // Vanilla may return container remainders to grid/storage or drop them;
             // the oracle counts those entities, but the crafted output itself must fit storage.
             long storedBefore = storage().stream().filter(s -> ItemStack.isSameItemSameTags(s, output)).mapToLong(ItemStack::getCount).sum();
