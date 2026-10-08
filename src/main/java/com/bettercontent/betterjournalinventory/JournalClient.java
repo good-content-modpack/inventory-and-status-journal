@@ -1,6 +1,8 @@
 package com.bettercontent.betterjournalinventory;
 
 import com.bettercontent.betterjournalinventory.core.JournalPacking;
+import com.bettercontent.betterjournalinventory.core.StorageIntent;
+import net.minecraft.core.registries.BuiltInRegistries;
 import com.bettercontent.bettercompatfixes.compat.epicfight.StyleScreen;
 import com.bettercontent.bettercompatfixes.compat.epicfight.StyleClientState;
 import com.bettercontent.betterdeathsdoor.client.ClientRevivalState;
@@ -20,6 +22,7 @@ import dev.emi.emi.config.SidebarSide;
 import dev.emi.emi.screen.EmiScreenManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -86,7 +89,7 @@ public final class JournalClient {
     }
     static int centerWidth(Screen screen) {
         if (!(screen instanceof JournalInventoryScreen)) return 218;
-        return JournalPacking.centerWidth(screen.width);
+        return viewport(screen).width();
     }
     static boolean compact(Screen screen) {
         return screen instanceof JournalInventoryScreen
@@ -94,28 +97,34 @@ public final class JournalClient {
     }
     static boolean shortPanel(Screen screen) { return compact(screen) && centerLayout(screen).toolsPage(panelHeight(screen)); }
     static boolean showInventory(Screen screen) { return !compact(screen) || compactPage == Page.INVENTORY; }
+    static void revealInventoryPage(Screen screen) {
+        if (compact(screen) && compactPage != Page.INVENTORY) {
+            compactPage = Page.INVENTORY;
+            screen.resize(Minecraft.getInstance(), screen.width, screen.height); // Same viewport; refresh EMI exclusions/widgets.
+        }
+    }
     static boolean showRecord(Screen screen) { return !compact(screen) || compactPage == Page.RECORD; }
     static boolean showEmi(Screen screen) { return !compact(screen) || compactPage == Page.EMI; }
     static boolean showTools(Screen screen) { return shortPanel(screen) && compactPage == Page.TOOLS; }
     static int panelTop(Screen screen) { return compact(screen) ? 32 : 8; }
     static int panelHeight(Screen screen) { return screen.height - (compact(screen) ? 40 : 16); }
     static int centerTop(Screen screen) {
-        return panelTop(screen) + Math.max(0, (panelHeight(screen) - centerLayout(screen).height()) / 2);
+        return viewport(screen).top();
+    }
+    private static JournalPacking.Viewport viewport(Screen screen) {
+        int storage = screen instanceof JournalInventoryScreen journal ? journal.getMenu().bagCount() : 0;
+        var player = Minecraft.getInstance().player;
+        int curios = player == null ? 12 : Math.min(curioSlotCount(player), JournalMenu.CURIOS_COUNT);
+        return JournalPacking.viewport(screen.width, screen.height, storage, curios);
     }
     /** One menu-relative packing drives real slots, chrome, labels and hover regions. */
     static JournalPacking.Layout centerLayout(Screen screen) {
-        int storage = 0;
-        if (screen instanceof JournalInventoryScreen) {
-            var player = Minecraft.getInstance().player;
-            var bag = player == null ? null : EquippedBackpackView.of(player);
-            if (bag != null) storage = Math.min(bag.storageSlots(), JournalMenu.BAG_COUNT);
-        }
-        return centerLayout(screen, storage, 0);
+        return viewport(screen).layout();
     }
     static JournalPacking.Layout centerLayout(Screen screen, int storage, int upgrades) {
         var player = Minecraft.getInstance().player;
         int curios = player == null ? 12 : Math.min(curioSlotCount(player), JournalMenu.CURIOS_COUNT);
-        return JournalPacking.pack(centerWidth(screen), panelHeight(screen), storage, curios, compact(screen));
+        return JournalPacking.viewport(screen.width, screen.height, storage, curios).layout();
     }
     static int emiRightInset(Screen screen) {
         Layout l = Layout.forScreen(screen);
@@ -172,9 +181,7 @@ public final class JournalClient {
         String key = bagKey(bag);
         if (!key.equals(lastEquippedBag)) {
             lastEquippedBag = key;
-            if (Minecraft.getInstance().screen instanceof JournalInventoryScreen screen) {
-                screen.resize(Minecraft.getInstance(), screen.width, screen.height);
-            }
+            // Screen sizing/page identity follows the server-authored menu binding, not stale Curios metadata.
         }
     }
     private static String bagKey(EquippedBackpackView.Snapshot bag) {
@@ -299,15 +306,30 @@ public final class JournalClient {
     @SubscribeEvent
     public static void compactPageKey(ScreenEvent.KeyPressed.Pre event) {
         Screen screen = event.getScreen();
-        if (!(screen instanceof JournalInventoryScreen) || !compact(screen)) return;
+        if (!(screen instanceof JournalInventoryScreen journal)) return;
         int direction = event.getKeyCode() == GLFW.GLFW_KEY_PAGE_DOWN ? 1 :
             event.getKeyCode() == GLFW.GLFW_KEY_PAGE_UP ? -1 : 0;
-        if (direction == 0) return;
+        if (direction == 0 || textInputFocused(screen)) return;
+        if (showInventory(screen) && !Screen.hasControlDown()) {
+            journal.changeStoragePage(direction);
+            event.setCanceled(true);
+            return;
+        }
+        if (!compact(screen)) return;
         int count = shortPanel(screen) ? 4 : 3;
         compactPage = Page.values()[Math.floorMod(compactPage.ordinal() + direction, count)];
         screen.resize(Minecraft.getInstance(), screen.width, screen.height);
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 0.9f, 0.25f));
         event.setCanceled(true);
+    }
+    static StorageIntent.Item storageObservation(ItemStack stack) {
+        if (stack.isEmpty()) return new StorageIntent.Item("", 0);
+        String tag = stack.getTag() == null || stack.getTag().isEmpty() ? "" : stack.getTag().toString();
+        return new StorageIntent.Item(BuiltInRegistries.ITEM.getKey(stack.getItem()) + ":" + tag, stack.getCount());
+    }
+    static boolean textInputFocused(Screen screen) {
+        return screen.getFocused() instanceof EditBox box && box.isFocused()
+            || ModList.get().isLoaded("emi") && dev.emi.emi.api.EmiApi.isSearchFocused();
     }
     private static void renderTabs(GuiGraphics g, Minecraft mc, Screen screen) {
         String[] names = shortPanel(screen) ? new String[]{"INVENTORY", "RECORD", "EMI", "TOOLS"} :
@@ -623,6 +645,7 @@ public final class JournalClient {
         for (Action action : actions(l, equippedBackpack(Minecraft.getInstance()))) if ((recordAction(action) ? showRecord(screen) &&
             (!compact(screen) || action.y() >= l.y() + 3 && action.y() + action.height() <= l.y() + l.height() - 3) :
             showTools(screen) || showInventory(screen) && !shortPanel(screen)) && action.contains(x, y)) {
+            if (screen instanceof JournalInventoryScreen journal && !recordAction(action)) journal.noteStorageIntent();
             action.run().run(); event.setCanceled(true); return;
         }
         if (compact(screen) && showRecord(screen) && x >= l.x() && x < l.x() + l.width()

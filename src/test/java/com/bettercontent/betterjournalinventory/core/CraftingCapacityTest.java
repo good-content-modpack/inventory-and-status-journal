@@ -49,7 +49,8 @@ class CraftingCapacityTest {
         assertTrue(slot.contains("container.canPlaceItem(getSlotIndex(), stack)"));
         assertTrue(slot.contains("isValidSlot(getSlotIndex())"));
         String container = Files.readString(source.resolve("JournalBagContainer.java"));
-        assertTrue(container.contains("Math.max(0, handler.getSlotLimit(index)) : 0"));
+        assertTrue(container.contains("Math.max(0, h.getSlotLimit(index))).orElse(0)"));
+        assertTrue(container.contains("access().map(a -> a.limit(index, stack)).orElse(0)"));
         String menu = Files.readString(source.resolve("JournalMenu.java"));
         String result = menu.substring(menu.indexOf("if (index == RESULT)"), menu.indexOf("} else if (index >= CRAFT_START"));
         assertTrue(result.indexOf("canFitCraftResult(live)") < result.indexOf("moveToStorage(live)"));

@@ -29,17 +29,31 @@ final class PortableBackpack {
                 IBackpackWrapper wrapper = stack.getCapability(CapabilityBackpackWrapper.getCapabilityInstance()).orElse(null);
                 if (wrapper == null) return Optional.empty();
                 UUID id = wrapper.getContentsUuid().orElse(null);
-                if (id == null && player instanceof ServerPlayer) {
-                    id = UUID.randomUUID();
-                    wrapper.setContentsUuid(id);
-                    slot.getStacks().setStackInSlot(0,stack);
-                }
                 return id == null ? Optional.empty() : Optional.of(new Access(stack, wrapper, wrapper.getInventoryHandler(), id));
             });
     }
 
+    /** Called only by the explicit server lifecycle after Curios has finished loading. */
+    static void ensureInitialized(Player player) {
+        if (!(player instanceof ServerPlayer)) return;
+        CuriosApi.getCuriosInventory(player).resolve().flatMap(curios -> curios.getStacksHandler("better_backpack"))
+            .ifPresent(slot -> {
+                if (slot.getStacks().getSlots() == 0) return;
+                ItemStack stack = slot.getStacks().getStackInSlot(0);
+                if (!(stack.getItem() instanceof BackpackItem)) return;
+                IBackpackWrapper wrapper = stack.getCapability(CapabilityBackpackWrapper.getCapabilityInstance()).orElse(null);
+                if (wrapper != null && wrapper.getContentsUuid().isEmpty()) {
+                    wrapper.setContentsUuid(UUID.randomUUID());
+                    slot.getStacks().setStackInSlot(0, stack);
+                }
+            });
+    }
+
     static ItemStack insert(ServerPlayer player, ItemStack input) {
-        if (input.isEmpty()) return ItemStack.EMPTY;
-        return equipped(player).map(bag -> bag.slots().insertItem(input, false)).orElse(input);
+        ItemStack remainder = input.copy();
+        var access = PortableStorageAccess.resolve(player, PortableStorageAccess.binding(player));
+        if (access.isPresent()) for (int i = 0; i < access.get().capacity() && !remainder.isEmpty(); i++)
+            remainder = access.get().insert(i, remainder, false);
+        return remainder;
     }
 }

@@ -33,9 +33,32 @@ and its candidate/support hashes before retrying.
   These are separately reported from ordinary world-marker persistence; their pass must be
   established by the corresponding runtime evidence, not inferred from a successful save.
 
-The current bag block is **fixed, up to 72 cells, without storage scrolling**. Foreign menus
-use their native player-main face plus surplus slots. Exotic/unsupported menus remain native
+The bag block uses **the complete native capacity, growing to the viewport then paginating**.
+There is no storage scrolling, arbitrary capacity cap, GUI-scale change or OS-window resize.
+All server slot IDs remain stable; off-page positions cannot be hovered/clicked/dragged.
+Page Up/Down navigates storage unless a text editor owns input; Ctrl+Page Up/Down retains
+section navigation. Resize anchors the first visible cell where possible. Only a short-lived
+explicit action intent plus positive authoritative storage changes reveals an off-page destination;
+background updates never navigate pages. Foreign menus use their native player-main face plus surplus slots. Exotic/unsupported menus remain native
 with an explicit warning. No custom portable prediction/action protocol remains.
+
+## Storage and compatibility requirements
+
+`PortableStorageAccess` resolves one captured server binding (schema/UUID/revision/native capacity).
+Stale mutations fail closed. The binding-ready handshake is bounded; normal close handling owns
+cursor/grid cleanup before journal reopening or foreign-menu close. Item/NBT packets remain vanilla;
+full integer bag counts require matching menu/binding/state/slot and item identity. No client-authored
+counts or custom action prediction are accepted. Reads/simulation never initialize bag UUIDs;
+server equip/load readiness does. Native indexed dirty notification and storage-upgrade callbacks
+remain slot-specific. Native contents beyond the former cell72 boundary stay in place, not migrated.
+
+The Forge player main view exposes hotbar plus full bag; the joined view adds native gear and the
+vertical view remains native gear. Retained wrappers are sealed on binding changes. Raw public
+`Inventory.items` cannot provide a full bag without breaking vanilla indices: direct-list readers
+remain an explicit integration limitation, while legacy/main raw writes are drained through validated
+insertion and normal overflow drops when capabilities are ready. Native creative remains unchanged.
+Runtime API, native filter/stack-upgrade, pagination and lifecycle coverage must be reported from the
+hashed support manifest/evidence, not inferred from JVM/source-contract tests.
 
 ## Human acceptance (exact final candidate required)
 
@@ -46,7 +69,7 @@ Run at **1920×1080 and 1280×720**, with **no bag, basic bag and largest suppor
 | Surface | Pointer/visual checks |
 | --- | --- |
 | Journal crafting | Shift-click an actual hovered result; output appears in a reachable cell; one and repeated crafts; empty, matching, partial and full capacity; inputs/remainders correct; close/reopen retains items |
-| Journal storage | Pickup/place, split/merge, number keys, left/right drag, double-click collect; cursor remains above chrome; all active destinations visible |
+| Journal storage | Pickup/place, split/merge, number keys, left/right drag, double-click collect; cursor remains above chrome; all storage pages reachable; hidden cells never hit/drag targets; oversized counts readable |
 | EMI and recipe book | Actual fill button, R/U on bag/craft/armor/Curios cells, recipe navigation/return, fill/craft-all using bag-only ingredients beyond cell 27 |
 | Chest/crafting/furnace and Sophisticated storage | Cross-surface dragging and shift transfer, native controls unobscured, no unexpected player-grid duplication, filters/upgrades remain native |
 | Equipment/Curios | Equip/unequip callbacks and effects; backpack replacement mid-menu; old bag contents preserved |

@@ -42,7 +42,7 @@ import java.util.UUID;
 public class JournalUi {
     static final String ID = "better_journal_inventory";
     static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID, "actions"),
-        () -> "4", "4"::equals, "4"::equals);
+        () -> "5", "5"::equals, "5"::equals);
     static final Map<UUID, ItemStack> TRASH = new HashMap<>();
 
     public JournalUi() {
@@ -61,6 +61,7 @@ public class JournalUi {
                 c.get().enqueueWork(() -> openJournal(c.get().getSender()));
                 c.get().setPacketHandled(true);
             }).add();
+        StorageNetwork.register();
         MinecraftForge.EVENT_BUS.register(this);
     }
 
@@ -73,12 +74,14 @@ public class JournalUi {
     /** The inventory key: the journal opens as a normal networked menu. */
     static void openJournal() { CHANNEL.sendToServer(new OpenJournal()); }
 
-    private static void openJournal(ServerPlayer player) {
+    static void openJournal(ServerPlayer player) {
         if (player == null || player.isCreative() || player.isSpectator()) return;
+        PortableStorageAccess.ensureInitialized(player);
+        StorageBinding binding=PortableStorageAccess.binding(player);
         MenuProvider provider = new SimpleMenuProvider(
-            (id, inventory, owner) -> new JournalMenu(id, inventory),
+            (id, inventory, owner) -> new JournalMenu(id, inventory, binding),
             Component.literal("Field Journal"));
-        player.openMenu(provider);
+        net.minecraftforge.network.NetworkHooks.openScreen(player,provider,binding::write);
     }
 
     static void handle(ServerPlayer player, Action action) {
@@ -107,7 +110,7 @@ public class JournalUi {
     /** Slots backing the player's portable storage in the journal menu. */
     static List<Slot> bagSlots(JournalMenu menu) {
         List<Slot> result = new ArrayList<>();
-        for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + JournalMenu.BAG_COUNT; i++)
+        for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + menu.bagCount(); i++)
             result.add(menu.getSlot(i));
         return result;
     }
@@ -124,7 +127,7 @@ public class JournalUi {
             .thenComparing(s -> s.getTag() == null ? "" : s.getTag().toString()));
         for (int i = 0; i < items.size(); i++)
             if (!movable.get(i).mayPlace(items.get(i))
-                || items.get(i).getCount() > Math.min(movable.get(i).getMaxStackSize(), items.get(i).getMaxStackSize())) return;
+                || items.get(i).getCount() > movable.get(i).getMaxStackSize(items.get(i))) return;
         int index = 0;
         for (Slot slot : movable) slot.set(index < items.size() ? items.get(index++) : ItemStack.EMPTY);
     }

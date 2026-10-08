@@ -2,12 +2,15 @@ package com.bettercontent.betterjournalinventory;
 
 import com.bettercontent.betterjournalinventory.mixin.SlotPositionAccessor;
 import com.bettercontent.betterjournalinventory.core.JournalPacking;
+import com.bettercontent.betterjournalinventory.core.StoragePages;
+import com.bettercontent.betterjournalinventory.core.StorageIntent;
 import com.bettercontent.betterdeathsdoor.client.ClientRevivalInput;
 import com.bettercontent.betterdeathsdoor.network.BodyActionPacket;
 import com.bettercontent.betterdeathsdoor.network.RevivalNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ImageButton;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
@@ -25,7 +28,8 @@ import top.theillusivec4.curios.common.inventory.CurioSlot;
  * Every cell is a real menu slot, so all interaction semantics — pickup, split,
  * drag, shift-click, number keys, throw, recipe book — are exactly vanilla.
  * This class only positions slots onto the journal page and paints the paper
- * chrome. Nothing scrolls: the bag grid is sized to the equipped bag.
+ * chrome. The frame grows within the viewport, then pages real storage slots without changing
+ * any logical slot IDs or active flags. Storage never scrolls or changes the global GUI scale.
  */
 public final class JournalInventoryScreen extends EffectRenderingInventoryScreen<JournalMenu>
     implements RecipeUpdateListener, JournalResultOverlay {
@@ -38,6 +42,10 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
     private final RecipeBookComponent recipeBookComponent = new RecipeBookComponent();
     private boolean widthTooNarrow;
     private boolean bodyViewOpened;
+    private final StoragePages storagePages = new StoragePages();
+    private Button previousPage, nextPage;
+    private ImageButton recipeButton;
+    private final StorageIntent storageIntent = new StorageIntent();
 
     public JournalInventoryScreen(JournalMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -52,11 +60,12 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
         this.topPos = JournalClient.centerTop(this);
         this.widthTooNarrow = this.width < 420;
         this.recipeBookComponent.init(this.width, this.height, this.minecraft, this.widthTooNarrow, (RecipeBookMenu<?>) this.menu);
-        this.addRenderableWidget(new ImageButton(this.leftPos + this.imageWidth - 24, this.topPos + 4, 20, 18, 0, 0, 19,
-            RECIPE_BUTTON_LOCATION, button -> {
-                this.recipeBookComponent.toggleVisibility();
-                button.setPosition(this.leftPos + this.imageWidth - 24, this.topPos + 4);
-            }));
+        recipeButton = this.addRenderableWidget(new ImageButton(this.leftPos + this.imageWidth - 24, this.topPos + 4, 20, 18, 0, 0, 19,
+            RECIPE_BUTTON_LOCATION, button -> this.recipeBookComponent.toggleVisibility()));
+        previousPage = this.addRenderableWidget(Button.builder(Component.literal("<"), button -> changeStoragePage(-1))
+            .bounds(0, 0, 16, 16).build());
+        nextPage = this.addRenderableWidget(Button.builder(Component.literal(">"), button -> changeStoragePage(1))
+            .bounds(0, 0, 16, 16).build());
         this.addWidget(this.recipeBookComponent);
         positionSlots();
         if (!bodyViewOpened) { ClientRevivalInput.openOwnBody(); bodyViewOpened = true; }
@@ -64,7 +73,21 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
 
     private void positionSlots() {
         var layout = JournalClient.centerLayout(this);
+        int oldFirst = storagePages.first();
+        StorageBinding oldBinding = presentationBinding;
+        storagePages.configure(menu.binding(), menu.bagCount(), layout.pageSize());
+        presentationBinding = menu.binding();
+        int frameWidth = JournalClient.centerWidth(this), frameTop = JournalClient.centerTop(this);
+        boolean changedGeometry = !java.util.Objects.equals(presentationLayout, layout)
+            || this.imageWidth != frameWidth || this.leftPos != (width - frameWidth) / 2 || this.topPos != frameTop;
+        if (!java.util.Objects.equals(oldBinding, presentationBinding) || oldFirst != storagePages.first() || changedGeometry)
+            storageIntent.clear();
+        if (oldFirst != storagePages.first() || !java.util.Objects.equals(oldBinding, presentationBinding) || changedGeometry)
+            clearPresentationInput();
+        presentationLayout = layout;
+        this.imageWidth = frameWidth;
         this.imageHeight = layout.height();
+        this.leftPos = (width - imageWidth) / 2;
         this.topPos = JournalClient.centerTop(this);
         for (int i = 0; i < menu.slots.size(); i++) {
             Slot slot = menu.slots.get(i);
@@ -74,27 +97,89 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
                 if (i == JournalMenu.RESULT) cell = layout.result();
                 else if (i >= JournalMenu.CRAFT_START && i < JournalMenu.HOTBAR_START)
                     cell = layout.input(i - JournalMenu.CRAFT_START);
-                else if (i >= JournalMenu.HOTBAR_START && i < JournalMenu.BAG_START)
+                else if (i >= JournalMenu.HOTBAR_START && i < menu.bagStart())
                     cell = layout.hotbar(i - JournalMenu.HOTBAR_START);
-                else if (i >= JournalMenu.BAG_START && i < JournalMenu.ARMOR_START) {
-                    int bagIndex = i - JournalMenu.BAG_START;
-                    if (bagIndex < bagCapacity()) cell = layout.bag(bagIndex);
-                } else if (i >= JournalMenu.ARMOR_START && i < JournalMenu.OFFHAND)
-                    cell = layout.armor(i - JournalMenu.ARMOR_START);
-                else if (i == JournalMenu.OFFHAND) cell = layout.offhand();
-                else if (i >= JournalMenu.CURIOS_START && slot instanceof CurioSlot)
-                    cell = layout.curio(i - JournalMenu.CURIOS_START);
+                else if (i >= menu.bagStart() && i < menu.armorStart())
+                    cell = layout.bagOnPage(i - menu.bagStart(), storagePages.first());
+                else if (i >= menu.armorStart() && i < menu.offhandSlot())
+                    cell = layout.armor(i - menu.armorStart());
+                else if (i == menu.offhandSlot()) cell = layout.offhand();
+                else if (i >= menu.curiosStart() && slot instanceof CurioSlot)
+                    cell = layout.curio(i - menu.curiosStart());
                 if (cell != null) { x = cell.x(); y = cell.y(); }
             }
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
             ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
+        updatePresentationButtons(layout);
     }
 
-    /** Active storage cells of the currently equipped bag (the block is fixed-size). */
-    private int bagCapacity() {
-        var bag = minecraft == null ? null : EquippedBackpackView.of(minecraft.player);
-        return bag == null ? 0 : Math.min(bag.storageSlots(), JournalMenu.BAG_COUNT);
+    private StorageBinding presentationBinding;
+    private JournalPacking.Layout presentationLayout;
+    private int bagCapacity() { return menu.bagCount(); }
+    public int storagePage() { return storagePages.page(); }
+    public int storagePageCount() { return storagePages.count(); }
+    public int firstVisibleStorageSlot() { return menu.bagStart() + storagePages.first(); }
+    public boolean storageSlotVisible(int absoluteMenuSlot) {
+        return JournalClient.showInventory(this) && absoluteMenuSlot >= menu.bagStart()
+            && absoluteMenuSlot < menu.armorStart() && storagePages.visible(absoluteMenuSlot - menu.bagStart());
+    }
+    public void changeStoragePage(int direction) {
+        positionSlots();
+        storageIntent.clear();
+        if (storagePages.move(direction)) {
+            clearPresentationInput();
+            positionSlots();
+        }
+    }
+    /** Network owner calls only after an explicit pending action's first positive authoritative bag diff. */
+    public void revealStorageSlot(int absoluteMenuSlot) {
+        if (absoluteMenuSlot < menu.bagStart() || absoluteMenuSlot >= menu.armorStart()) return;
+        positionSlots();
+        storagePages.reveal(absoluteMenuSlot - menu.bagStart());
+        storageIntent.clear();
+        JournalClient.revealInventoryPage(this);
+        clearPresentationInput();
+        positionSlots();
+    }
+    private java.util.List<StorageIntent.Item> observeStorage() {
+        var observations = new java.util.ArrayList<StorageIntent.Item>();
+        for (int index = 0; index < menu.bagCount(); index++)
+            observations.add(JournalClient.storageObservation(menu.getSlot(menu.bagStart() + index).getItem()));
+        return observations;
+    }
+    public void noteStorageIntent() { storageIntent.begin(menu.binding(), observeStorage(), 100); }
+    public boolean hasPendingStorageIntent() { return storageIntent.pending(); }
+    public void clearStorageIntent() { storageIntent.clear(); }
+    /** Called by the ordered Counts packet AFTER vanilla item/NBT plus full-count updates. */
+    public void authoritativeStorageChanged() {
+        positionSlots();
+        if (!storageIntent.pending()) return;
+        int index = storageIntent.firstPositive(menu.binding(), observeStorage());
+        if (index >= 0) revealStorageSlot(menu.bagStart() + index);
+    }
+    private void clearPresentationInput() {
+        hoveredSlot = null;
+        clearDraggingState();
+        quickCraftSlots.clear();
+        isQuickCrafting = false;
+    }
+    private void updatePresentationButtons(JournalPacking.Layout layout) {
+        boolean inventory = JournalClient.showInventory(this);
+        if (recipeButton != null) {
+            recipeButton.setPosition(leftPos + imageWidth - 24, topPos + 4);
+            recipeButton.visible = inventory;
+        }
+        if (previousPage == null || nextPage == null) return;
+        previousPage.setPosition(leftPos + imageWidth - 100, topPos + layout.storageY() - 18);
+        nextPage.setPosition(leftPos + imageWidth - 82, topPos + layout.storageY() - 18);
+        previousPage.visible = nextPage.visible = inventory && bagCapacity() > 0 && storagePages.count() > 1;
+        previousPage.active = storagePages.page() > 0;
+        nextPage.active = storagePages.page() + 1 < storagePages.count();
+    }
+    private boolean slotPresented(Slot slot) {
+        return JournalClient.showInventory(this) && slot.x >= 0 && slot.y >= 0
+            && (slot.index < menu.bagStart() || slot.index >= menu.armorStart() || storageSlotVisible(slot.index));
     }
 
     @Override
@@ -110,7 +195,8 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
     public void containerTick() {
         super.containerTick();
         this.recipeBookComponent.tick();
-        positionSlots(); // Curios synchronization can change packing after the initial screen init.
+        storageIntent.tick();
+        positionSlots(); // Authoritative binding and late Curios sync may change frame/page geometry.
     }
 
     @Override
@@ -135,7 +221,7 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
             int sx = x + slot.x - 1, sy = y + slot.y - 1;
             graphics.fill(sx, sy, sx + 18, sy + 18, BORDER);
             graphics.fill(sx + 2, sy + 2, sx + 16, sy + 16,
-                i >= JournalMenu.ARMOR_START && i <= JournalMenu.OFFHAND ? JournalClient.equipmentSlotFill() : SLOT);
+                i >= menu.armorStart() && i <= menu.offhandSlot() ? JournalClient.equipmentSlotFill() : SLOT);
         }
     }
 
@@ -148,13 +234,19 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
         graphics.drawString(font, "HOTBAR", hotbarX(), layout.hotbarY() - 13, INK, false);
         graphics.drawString(font, "CRAFT", layout.craftX(), layout.craftY() - 13, INK, false);
         graphics.drawString(font, "ARMOR", layout.armorX(), layout.craftY() - 13, INK, false);
-        if (bagCapacity() > 0)
-            graphics.drawString(font, "BACKPACK / " + bagCapacity() + " SLOTS",
-                bagGridLeft(), bagGridTop() - 15, INK, false);
+        if (bagCapacity() > 0) {
+            int labelWidth = (storagePages.count() > 1 ? imageWidth - 104 : imageWidth - 16) - bagGridLeft();
+            graphics.drawString(font, font.plainSubstrByWidth("BACKPACK / " + bagCapacity() + " SLOTS", labelWidth),
+                bagGridLeft(), bagGridTop() - 13, INK, false);
+        }
+        if (bagCapacity() > 0 && storagePages.count() > 1)
+            graphics.drawString(font, (storagePages.page() + 1) + "/" + storagePages.count(),
+                imageWidth - 62, bagGridTop() - 13, INK, false);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        positionSlots();
         this.renderBackground(graphics);
         if (this.recipeBookComponent.isVisible() && this.widthTooNarrow) {
             this.renderBg(graphics, partialTick, mouseX, mouseY);
@@ -170,6 +262,9 @@ public final class JournalInventoryScreen extends EffectRenderingInventoryScreen
 
     @Override
     public void slotClicked(Slot slot, int slotId, int button, ClickType type) {
+        if (!JournalClient.showInventory(this) || slot != null && !slotPresented(slot)
+            || slotId >= 0 && (slotId >= menu.slots.size() || !slotPresented(menu.getSlot(slotId)))) return;
+        noteStorageIntent();
         super.slotClicked(slot, slotId, button, type);
         this.recipeBookComponent.slotClicked(slot);
     }

@@ -211,6 +211,10 @@ public final class JournalCheckpoint {
                     && player.getUUID().toString().equals(expected.get("player_uuid").getAsString()),
                     "persisted checkpoint identity/schema mismatch");
                 JsonObject actual = snapshot(player);
+                JsonObject observed = new JsonObject();
+                observed.addProperty("run_id", run); observed.addProperty("player", name);
+                observed.addProperty("player_uuid", player.getUUID().toString()); observed.add("snapshot", actual);
+                atomic(directory.resolve("checkpoint-observed-" + name + "-" + run + "-" + System.nanoTime() + ".json"), observed);
                 String mismatch = mismatch("storage", expected.get("snapshot"), actual);
                 require(mismatch == null, mismatch == null ? "" : mismatch);
                 passed = true;
@@ -241,6 +245,7 @@ public final class JournalCheckpoint {
         require(worn.getSlots() > 0, "fixture backpack Curios slot unavailable");
         worn.setStackInSlot(0, tagged("sophisticatedbackpacks:backpack", 1, run, "equipped-bag"));
         // Initialize the fixture UUID through the public production binding only during save.
+        com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(player);
         JournalBagContainer.handler(player).orElseThrow();
         var bag = FixtureBackpack.equipped(player).orElseThrow();
         require(bag.slots().getSlots() >= 3, "fixture bag too small");
@@ -259,8 +264,9 @@ public final class JournalCheckpoint {
         // remain intact. Merge ONLY into the existing stack: a later insertion into an empty
         // slot could accidentally flush/repair a dirty-cache defect. Never reset the target.
         bag.slots().setStackInSlot(0, new ItemStack(Items.OAK_PLANKS, 60));
-        player.openMenu(new SimpleMenuProvider((id, inventory, owner) -> new JournalMenu(id, inventory),
-            Component.literal("Journal checkpoint craft-merge fixture")));
+        var binding=com.bettercontent.betterjournalinventory.PortableStorageAccess.binding(player);
+        net.minecraftforge.network.NetworkHooks.openScreen(player,new SimpleMenuProvider((id, inventory, owner) -> new JournalMenu(id, inventory,binding),
+            Component.literal("Journal checkpoint craft-merge fixture")),binding::write);
         try {
             require(player.containerMenu instanceof JournalMenu, "checkpoint did not open real JournalMenu");
             JournalMenu menu = (JournalMenu) player.containerMenu;
@@ -391,7 +397,9 @@ public final class JournalCheckpoint {
                 if (difference != null) return difference;
             }
         }
-        return "checkpoint value/count/NBT differs at " + path;
+        String a = expected.toString(), b = actual.toString();
+        return "checkpoint value/count/NBT differs at " + path + " expected="
+            + a.substring(0, Math.min(a.length(), 256)) + " actual=" + b.substring(0, Math.min(b.length(), 256));
     }
 
     private static void atomic(Path file, JsonObject json) throws Exception {

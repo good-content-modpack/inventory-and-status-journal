@@ -1,6 +1,12 @@
 package com.bettercontent.journaltestsupport;
 
 import com.bettercontent.betterjournalinventory.JournalInventoryScreen;
+import com.bettercontent.betterjournalinventory.JournalMenu;
+import com.bettercontent.betterjournalinventory.JournalMenus;
+import com.bettercontent.betterjournalinventory.JournalSurfaceChrome;
+import com.bettercontent.betterjournalinventory.StorageBinding;
+import net.minecraftforge.client.ForgeHooksClient;
+import org.lwjgl.glfw.GLFW;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -32,6 +38,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Fixture-only client driver. Never shipped in the production artifact.
@@ -39,8 +49,11 @@ import java.util.Set;
  * One outstanding request per player, atomically published by the orchestrator:
  * request-PLAYER.json {run_id, request_id, action, slot?, button?, click_type?, recipe_id?}.
  * IDs are opaque JSON strings of 1..256 characters. The run/player must exactly match the JVM
- * bc.journal.contract.run_id/player properties. Actions are open/reopen/click/close/snapshot/emi_fill/recipe_fill/resize.
- * Before click/emi_fill/recipe_fill/snapshot/resize, the request MUST include minimum_state_id and
+ * bc.journal.contract.run_id/player properties. Actions are open/reopen/click/close/snapshot/emi_fill/recipe_fill/resize,
+ * page_next/page_previous/pagination_all. Page actions use normal Forge/screen logical-key callbacks,
+ * never pointer synthesis. pagination_all traverses at most 32 pages (one key/observation per tick),
+ * validates real slot coverage/geometry and unchanged contents/IDs, then restores the initial page.
+ * Before click/emi_fill/recipe_fill/snapshot/resize or any page action, the request MUST include minimum_state_id and
  * pre_snapshot {menu_id,menu_type,slots:[{index,item,count,nbt},...]}. The client waits for that
  * authoritative state before dispatch; open/reopen/close are exempt. Optional pre_snapshot.cursor is
  * also checked. Both pre- and post-dispatch waits share the same 200-tick total timeout.
@@ -64,7 +77,9 @@ import java.util.Set;
 public final class JournalContractClient {
     private static final Logger LOGGER = LoggerFactory.getLogger("better_journal_test_support/client");
     private static final int TIMEOUT_TICKS = 200;
-    private static final Set<String> ACTIONS = Set.of("open", "reopen", "click", "close", "snapshot", "emi_fill", "recipe_fill", "resize");
+    private static final Set<String> ACTIONS = Set.of("open", "reopen", "click", "close", "snapshot", "emi_fill", "recipe_fill", "resize",
+        "page_next", "page_previous", "pagination_all");
+    private static final int MAX_PAGINATION_PAGES = 32;
     private static final long MAX_REQUEST_BYTES = 4 * 1024 * 1024;
     private static final long MAX_OBSERVATION_BYTES = 4 * 1024 * 1024;
     private static long tick;
@@ -89,6 +104,7 @@ public final class JournalContractClient {
         String previous = "";
         int stable;
         String pathDetail = "";
+        Pagination pagination;
 
         Pending(JsonObject request, Path directory, String player, String key) {
             this.request = request;
@@ -202,6 +218,19 @@ public final class JournalContractClient {
                 p.pathDetail = "container-screen.onClose";
             }
             case "snapshot" -> p.pathDetail = "read-only snapshot";
+            case "page_next", "page_previous" -> {
+                var screen = currentStorageScreen(mc);
+                dispatchPageKey(screen, action.equals("page_next") ? 1 : -1);
+                p.pathDetail = "logical PageUp/PageDown through Forge screen key callbacks (no mouse)";
+            }
+            case "pagination_all" -> {
+                if (p.pagination == null) p.pagination = new Pagination(mc, currentStorageScreen(mc));
+                if (!p.pagination.advance(mc)) {
+                    p.pathDetail = "bounded logical-key page traversal/restore; " + p.pagination.covered.size() + " cells observed";
+                    return;
+                }
+                p.pathDetail = "logical PageUp/PageDown all-page coverage; initial page restored; geometry only";
+            }
             case "resize" -> {
                 int width = integer(p.request, "width", 0), height = integer(p.request, "height", 0);
                 if (!((width == 1280 && height == 720) || (width == 1920 && height == 1080)))
@@ -235,6 +264,167 @@ public final class JournalContractClient {
             default -> throw new IllegalArgumentException("unsupported action: " + action);
         }
         publishDispatch();
+    }
+
+    private static AbstractContainerScreen<?> currentStorageScreen(Minecraft mc) {
+        if (!(mc.screen instanceof AbstractContainerScreen<?> screen) || screen.getMenu() != mc.player.containerMenu)
+            throw new IllegalStateException("pagination requires the current container screen");
+        if (storageBinding(screen.getMenu()) == null)
+            throw new IllegalStateException("pagination requires an authoritative storage binding");
+        if (!(screen instanceof JournalInventoryScreen) && !JournalSurfaceChrome.layoutLimit(screen).isEmpty())
+            throw new IllegalStateException("foreign storage layout limit: " + JournalSurfaceChrome.layoutLimit(screen));
+        return screen;
+    }
+    private static StorageBinding storageBinding(AbstractContainerMenu menu) {
+        return menu instanceof JournalMenu journal ? journal.binding() : JournalMenus.surplus(menu).betterjournalinventory$binding();
+    }
+    private static int storagePage(AbstractContainerScreen<?> screen) {
+        return screen instanceof JournalInventoryScreen journal ? journal.storagePage() : JournalSurfaceChrome.storagePage(screen);
+    }
+    private static int storagePages(AbstractContainerScreen<?> screen) {
+        return screen instanceof JournalInventoryScreen journal ? journal.storagePageCount() : JournalSurfaceChrome.storagePageCount(screen);
+    }
+    private static boolean storagePresented(AbstractContainerScreen<?> screen, int index) {
+        return screen instanceof JournalInventoryScreen journal ? journal.storageSlotVisible(index) : JournalSurfaceChrome.storageSlotPresented(screen, index);
+    }
+    /** Absolute menu IDs -> logical bag indices, using ordered descriptor metadata, not Curios capacity. */
+    private static Map<Integer, Integer> storageCells(Minecraft mc, AbstractContainerMenu menu) {
+        Map<Integer, Integer> cells = new LinkedHashMap<>();
+        StorageBinding binding = storageBinding(menu);
+        if (binding == null) return cells;
+        if (menu instanceof JournalMenu journal) {
+            for (int index = 0; index < journal.bagCount(); index++) cells.put(journal.bagStart() + index, index);
+        } else {
+            var access = JournalMenus.surplus(menu);
+            int start = access.betterjournalinventory$surplusStart(), count = access.betterjournalinventory$surplusCount();
+            int bagStart = access.betterjournalinventory$surplusBagStart();
+            if (start < 0 || count < 0 || (long) start + count > menu.slots.size()
+                || bagStart < 0 || (long) bagStart + count > binding.capacity())
+                throw new IllegalStateException("foreign descriptor/slot installation is not ready");
+            for (int index = 0; index < menu.slots.size(); index++) {
+                var slot = menu.getSlot(index);
+                int bagIndex = slot.getSlotIndex() - 9;
+                if (slot.container == mc.player.getInventory() && bagIndex >= 0 && bagIndex < Math.min(bagStart, binding.capacity()))
+                    cells.put(index, bagIndex);
+            }
+            for (int local = 0; local < count; local++) cells.put(start + local, bagStart + local);
+        }
+        return cells;
+    }
+    /** Same screen-key callback chain as KeyboardHandler, without hardware/pointer synthesis. */
+    private static void dispatchPageKey(AbstractContainerScreen<?> screen, int direction) {
+        int before = storagePage(screen), expected = Math.max(0, Math.min(storagePages(screen) - 1, before + direction));
+        int key = direction > 0 ? GLFW.GLFW_KEY_PAGE_DOWN : GLFW.GLFW_KEY_PAGE_UP;
+        if (!ForgeHooksClient.onScreenKeyPressedPre(screen, key, 0, 0)
+            && !screen.keyPressed(key, 0, 0)) ForgeHooksClient.onScreenKeyPressedPost(screen, key, 0, 0);
+        if (!ForgeHooksClient.onScreenKeyReleasedPre(screen, key, 0, 0)
+            && !screen.keyReleased(key, 0, 0)) ForgeHooksClient.onScreenKeyReleasedPost(screen, key, 0, 0);
+        if (storagePage(screen) != expected)
+            throw new IllegalStateException("logical storage key did not reach page " + expected + "; text focus/modifier/handler may have intercepted it");
+    }
+
+    /** One logical key or page observation per tick; bounded to fit the existing 200-tick request budget. */
+    private static final class Pagination {
+        final AbstractContainerScreen<?> screen;
+        final AbstractContainerMenu menu;
+        final StorageBinding binding;
+        final int initialPage, pageCount;
+        final Map<Integer, Integer> cells;
+        final JsonObject baseline;
+        final Set<Integer> covered = new HashSet<>();
+        final JsonArray observations = new JsonArray();
+        boolean walking, restoring, complete;
+        int nextPage;
+        Pagination(Minecraft mc, AbstractContainerScreen<?> screen) {
+            this.screen = screen; this.menu = screen.getMenu(); this.binding = storageBinding(menu);
+            this.initialPage = storagePage(screen); this.pageCount = storagePages(screen);
+            if (pageCount < 1 || pageCount > MAX_PAGINATION_PAGES)
+                throw new IllegalStateException("pagination_all requires 1.." + MAX_PAGINATION_PAGES + " pages, got " + pageCount);
+            cells = storageCells(mc, menu);
+            if (cells.size() != binding.capacity() || new HashSet<>(cells.values()).size() != binding.capacity())
+                throw new IllegalStateException("descriptor bag cells/aliases do not cover capacity exactly once");
+            baseline = snapshot(mc);
+        }
+        boolean advance(Minecraft mc) {
+            if (mc.screen != screen || mc.player.containerMenu != menu || !Objects.equals(binding, storageBinding(menu))
+                || storagePages(screen) != pageCount || !cells.equals(storageCells(mc, menu)))
+                throw new IllegalStateException("screen/menu/storage binding changed during pagination_all");
+            JsonObject observed = snapshot(mc);
+            assertInventoryUnchanged(observed);
+            if (!walking) {
+                if (storagePage(screen) > 0) { dispatchPageKey(screen, -1); return false; }
+                walking = true;
+            }
+            if (restoring) {
+                if (storagePage(screen) != initialPage) {
+                    dispatchPageKey(screen, storagePage(screen) < initialPage ? 1 : -1); return false;
+                }
+                complete = true;
+                return true;
+            }
+            if (storagePage(screen) != nextPage) throw new IllegalStateException("unexpected page during traversal");
+            observePage(observed);
+            nextPage++;
+            if (nextPage < pageCount) { dispatchPageKey(screen, 1); return false; }
+            if (covered.size() != cells.size()) throw new IllegalStateException("pagination omitted real bag menu IDs: covered=" + covered.size() + "/" + cells.size());
+            restoring = true;
+            return false;
+        }
+        private void assertInventoryUnchanged(JsonObject observed) {
+            if (!baseline.get("cursor").equals(observed.get("cursor"))) throw new IllegalStateException("pagination changed cursor");
+            JsonArray before = baseline.getAsJsonArray("slots"), after = observed.getAsJsonArray("slots");
+            if (before.size() != after.size()) throw new IllegalStateException("pagination changed slot IDs/count");
+            for (int index = 0; index < before.size(); index++) for (String field : new String[]{"index", "container_index", "container_class", "item", "count", "nbt", "active"})
+                if (!before.get(index).getAsJsonObject().get(field).equals(after.get(index).getAsJsonObject().get(field)))
+                    throw new IllegalStateException("pagination inventory changed at slot " + index + "/" + field);
+        }
+        private void observePage(JsonObject observed) {
+            JsonArray slots = observed.getAsJsonArray("slots"), visible = new JsonArray(), bounds = new JsonArray();
+            for (int id : cells.keySet()) {
+                JsonObject cell = slots.get(id).getAsJsonObject();
+                if (!cell.get("active").getAsBoolean()) throw new IllegalStateException("real bag slot inactive: " + id);
+                if (cell.get("storage_presented").getAsBoolean()) {
+                    if (!cell.get("reachable").getAsBoolean()) throw new IllegalStateException("presented bag slot outside viewport: " + id);
+                    for (int other = 0; other < slots.size(); other++) {
+                        JsonObject peer = slots.get(other).getAsJsonObject();
+                        if (other != id && peer.get("reachable").getAsBoolean() && overlaps(cell, peer))
+                            throw new IllegalStateException("bag slot overlaps reachable slot " + id + "/" + other);
+                    }
+                    int persistentAliases = menu instanceof JournalMenu ? 0 : JournalMenus.surplus(menu).betterjournalinventory$surplusBagStart();
+                    if (covered.contains(id) && cells.get(id) >= persistentAliases)
+                        throw new IllegalStateException("paged bag cell presented on multiple pages: " + id);
+                    covered.add(id); visible.add(id); bounds.add(cellBounds(cell));
+                } else if (cell.get("reachable").getAsBoolean() || cell.get("x").getAsInt() > -1000 || cell.get("y").getAsInt() > -1000)
+                    throw new IllegalStateException("offpage slot remains reachable/non-sentinel: " + id);
+            }
+            if (!cells.isEmpty() && visible.isEmpty()) throw new IllegalStateException("storage page has no reachable bag cells");
+            JsonObject page = new JsonObject();
+            page.addProperty("page", nextPage); page.add("storage_visible", visible); page.add("storage_visible_bounds", bounds);
+            observations.add(page);
+        }
+        JsonObject observation() {
+            JsonObject value = new JsonObject();
+            value.addProperty("pagination_all_passed", complete);
+            value.addProperty("cellcount", covered.size()); value.addProperty("pagecount", pageCount);
+            value.addProperty("capacity", binding.capacity()); value.addProperty("initial_page", initialPage);
+            value.addProperty("restored_page", storagePage(screen));
+            value.addProperty("geometry_evidence", "real slot coordinates/active flags only; no pointer, hit-test invocation, or pixel signoff");
+            value.add("pages", observations.deepCopy());
+            return value;
+        }
+    }
+    private static boolean overlaps(JsonObject a, JsonObject b) {
+        int ax = a.get("screen_x").getAsInt(), ay = a.get("screen_y").getAsInt();
+        int bx = b.get("screen_x").getAsInt(), by = b.get("screen_y").getAsInt();
+        return ax < bx + 16 && ax + 16 > bx && ay < by + 16 && ay + 16 > by;
+    }
+    private static JsonObject cellBounds(JsonObject cell) {
+        JsonObject bounds = new JsonObject();
+        bounds.add("index", cell.get("index"));
+        bounds.add("storage_bag_index", cell.get("storage_bag_index"));
+        bounds.add("x", cell.get("screen_x")); bounds.add("y", cell.get("screen_y"));
+        bounds.addProperty("width", 16); bounds.addProperty("height", 16);
+        return bounds;
     }
 
     private static boolean preDispatchReady(Minecraft mc, JsonObject request) {
@@ -336,6 +526,11 @@ public final class JournalContractClient {
         int height = mc.screen == null ? mc.getWindow().getGuiScaledHeight() : mc.screen.height;
         snapshot.addProperty("screen_width", width);
         snapshot.addProperty("screen_height", height);
+        if(mc.screen instanceof com.bettercontent.betterjournalinventory.JournalInventoryScreen journal) {
+            snapshot.addProperty("storage_page",journal.storagePage());
+            snapshot.addProperty("storage_pages",journal.storagePageCount());
+            snapshot.addProperty("storage_first_visible",journal.firstVisibleStorageSlot());
+        }
         snapshot.addProperty("viewport_width", mc.getWindow().getWidth());
         snapshot.addProperty("viewport_height", mc.getWindow().getHeight());
         snapshot.addProperty("geometry_evidence", "client slot bounds only; not pixel signoff");
@@ -353,7 +548,23 @@ public final class JournalContractClient {
             && container.getMenu() == menu ? container : null;
         int left = screen == null ? 0 : screen.getGuiLeft();
         int top = screen == null ? 0 : screen.getGuiTop();
-        JsonArray slots = new JsonArray();
+        Map<Integer, Integer> storage = screen == null ? Map.of() : storageCells(mc, menu);
+        StorageBinding binding = storageBinding(menu);
+        if (screen != null && binding != null) {
+            snapshot.addProperty("storage_page", storagePage(screen));
+            snapshot.addProperty("storage_pages", storagePages(screen));
+            snapshot.addProperty("storage_capacity", binding.capacity());
+            if (!(screen instanceof JournalInventoryScreen)) {
+                var access = JournalMenus.surplus(menu);
+                int first = access.betterjournalinventory$surplusStart();
+                for (int id = first; id < first + access.betterjournalinventory$surplusCount(); id++)
+                    if (storagePresented(screen, id)) { first = id; break; }
+                snapshot.addProperty("storage_first_visible", first);
+                snapshot.addProperty("storage_layout_limit", JournalSurfaceChrome.layoutLimit(screen));
+            }
+        }
+        JsonArray slots = new JsonArray(), storageVisible = new JsonArray(), storageBounds = new JsonArray(), storageIds = new JsonArray();
+        for (int id : storage.keySet()) storageIds.add(id);
         for (int index = 0; index < menu.slots.size(); index++) {
             var slot = menu.slots.get(index);
             JsonObject cell = stack(slot.getItem());
@@ -368,9 +579,27 @@ public final class JournalContractClient {
             cell.addProperty("reachable", screen != null && slot.isActive()
                 && left + slot.x >= 0 && top + slot.y >= 0
                 && left + slot.x + 16 <= width && top + slot.y + 16 <= height);
+            boolean presented = storage.containsKey(index) && storagePresented(screen, index);
+            cell.addProperty("storage", storage.containsKey(index));
+            cell.addProperty("storage_bag_index", storage.getOrDefault(index, -1));
+            cell.addProperty("storage_presented", presented);
+            cell.addProperty("storage_visible", presented && cell.get("reachable").getAsBoolean());
+            if (cell.get("storage_visible").getAsBoolean()) {
+                storageVisible.add(index); storageBounds.add(cellBounds(cell));
+            }
             slots.add(cell);
         }
         snapshot.add("slots", slots);
+        snapshot.add("storage_ids", storageIds);
+        snapshot.add("storage_visible", storageVisible);
+        snapshot.add("storage_visible_bounds", storageBounds);
+        if (pending != null && pending.pagination != null) {
+            JsonObject observation = pending.pagination.observation();
+            snapshot.add("pagination_all", observation);
+            snapshot.addProperty("pagination_all_passed", pending.pagination.complete);
+            snapshot.addProperty("pagination_all_cellcount", pending.pagination.covered.size());
+            snapshot.addProperty("pagination_all_pagecount", pending.pagination.pageCount);
+        }
         // Read-only fixture adapter observes the real equipped backpack and existing UUID.
         JsonObject bag = new JsonObject();
         var access = FixtureBackpack.equipped(mc.player);
@@ -401,6 +630,12 @@ public final class JournalContractClient {
             response.addProperty("elapsed_ticks", tick - p.start);
             response.addProperty("server_sync_observed", p.syncTick >= 0);
             response.addProperty("stable_ticks", p.stable);
+            if (p.pagination != null) {
+                response.add("pagination_all", p.pagination.observation());
+                response.addProperty("pagination_all_passed", p.pagination.complete);
+                response.addProperty("pagination_all_cellcount", p.pagination.covered.size());
+                response.addProperty("pagination_all_pagecount", p.pagination.pageCount);
+            }
             try {
                 response.add("snapshot", snapshot(mc));
             } catch (RuntimeException snapshotFailure) {

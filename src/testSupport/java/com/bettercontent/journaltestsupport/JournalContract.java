@@ -101,6 +101,7 @@ public final class JournalContract {
         final Map<String,List<ItemStack>> cosmetics = new TreeMap<>();
         final Map<Integer, ItemStack> initialBag = new TreeMap<>(); final Set<UUID> initialEntities = new HashSet<>();
         final Set<UUID> createdEntities = new HashSet<>(); final Set<String> acknowledged = new HashSet<>();
+        final Set<String> preparedClients = new HashSet<>();
         int next, ticks, dispatchedAt = -1; boolean finished, cleanupPassed; JsonObject request;
         Map<String, Long> beforeClient; CraftingRecipe clientRecipe; Map<String, Long> reopenLedger;
         ItemStack oldBag; String oldBagKey; UUID oldBagId; Map<Integer, ItemStack> oldBagContents;
@@ -134,7 +135,7 @@ public final class JournalContract {
                 if (next == expected.size()) { finish(); return; }
                 var spec = expected.get(next).getAsJsonObject(); String id = spec.get("id").getAsString();
                 if (spec.get("layer").getAsString().equals("server")) {
-                    try { if (id.startsWith("craft.")) craft(id); else transfer(id); row(id, "server", true, "asserted accounting, destination and lifecycle"); }
+                    try { if (id.startsWith("native.")) NativeStorageContract.run(p,id); else if (id.startsWith("craft.")) craft(id); else transfer(id); row(id, "server", true, "asserted accounting, destination and lifecycle"); }
                     catch (Throwable ex) { row(id, "server", false, ex.toString()); }
                     finally { p.closeContainer(); cleanEntities(); }
                     next++;
@@ -153,17 +154,19 @@ public final class JournalContract {
             p.closeContainer();
             var slot = CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow();
             slot.getStacks().setStackInSlot(0, tier.equals("none") ? ItemStack.EMPTY : new ItemStack(item("sophisticatedbackpacks:" + tier)));
+            com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(p);
             JournalBagContainer.handler(p).ifPresent(h -> { for (int i = 0; i < h.getSlots(); i++) h.setStackInSlot(i, ItemStack.EMPTY); });
             for (int i = 0; i < 9; i++) p.getInventory().setItem(i, ItemStack.EMPTY);
         }
         JournalMenu open() {
-            p.openMenu(new SimpleMenuProvider((id, inv, owner) -> new JournalMenu(id, inv), Component.literal("Journal contract fixture")));
+            var binding=com.bettercontent.betterjournalinventory.PortableStorageAccess.binding(p);
+            net.minecraftforge.network.NetworkHooks.openScreen(p,new SimpleMenuProvider((id, inv, owner) -> new JournalMenu(id, inv,binding), Component.literal("Journal contract fixture")),binding::write);
             require(p.containerMenu instanceof JournalMenu, "journal menu not opened");
             return (JournalMenu)p.containerMenu;
         }
         List<ItemStack> storage() {
             var out = new ArrayList<ItemStack>();
-            JournalBagContainer.handler(p).ifPresent(h -> { for (int i = 0; i < Math.min(h.getSlots(), JournalMenu.BAG_COUNT); i++) out.add(h.getStackInSlot(i)); });
+            JournalBagContainer.handler(p).ifPresent(h -> { for (int i = 0; i < h.getSlots(); i++) out.add(h.getStackInSlot(i)); });
             for (int i = 0; i < 9; i++) out.add(p.getInventory().getItem(i));
             return out;
         }
@@ -224,7 +227,7 @@ public final class JournalContract {
         int expectedCrafts(List<ItemStack> inputs, List<ItemStack> remainders, ItemStack output, int attempts) {
             var bag = new ArrayList<CraftingExpectation.Stack>();
             JournalBagContainer.handler(p).ifPresent(h -> {
-                for (int i=0;i<Math.min(h.getSlots(),JournalMenu.BAG_COUNT);i++) bag.add(model(h.getStackInSlot(i)));
+                for (int i=0;i<h.getSlots();i++) bag.add(model(h.getStackInSlot(i)));
             });
             var hotbar = new ArrayList<CraftingExpectation.Stack>();
             for (int i=0;i<9;i++) hotbar.add(model(p.getInventory().getItem(i)));
@@ -234,7 +237,7 @@ public final class JournalContract {
         void fill(String state, ItemStack output) {
             boolean bagFull = Set.of("bag_full", "full", "boundary", "capacity_one").contains(state);
             boolean hotbarFull = Set.of("hotbar_full", "full", "boundary", "capacity_one").contains(state);
-            if (bagFull) JournalBagContainer.handler(p).ifPresent(h -> { for (int i = 0; i < Math.min(h.getSlots(), JournalMenu.BAG_COUNT); i++) h.setStackInSlot(i, new ItemStack(Items.STONE,64)); });
+            if (bagFull) JournalBagContainer.handler(p).ifPresent(h -> { for (int i = 0; i < h.getSlots(); i++) h.setStackInSlot(i, new ItemStack(Items.STONE,h.getStackLimit(i,new ItemStack(Items.STONE)))); });
             if (hotbarFull) for (int i = 0; i < 9; i++) p.getInventory().setItem(i, new ItemStack(Items.STONE,64));
             if (Set.of("matching", "boundary", "capacity_one").contains(state)) {
                 ItemStack partial = output.copy(); partial.setCount(output.getMaxStackSize()-1);
@@ -280,6 +283,17 @@ public final class JournalContract {
             }
             p.closeContainer(); var closed = ledger(); open(); require(ledger().equals(closed), "reopen changes storage");
         }
+        void addStackUpgrade(String name) {
+            var bag=FixtureBackpack.equipped(p).orElseThrow();
+            ItemStack stack=new ItemStack(item("sophisticatedbackpacks:"+name));
+            var upgrade=(net.p3pp3rf1y.sophisticatedcore.upgrades.stack.StackUpgradeItem)stack.getItem();
+            require(upgrade.canAddUpgradeTo(bag.wrapper(),stack,false,false).isSuccessful(),"native stack upgrade rejected fixture setup");
+            var handler=bag.wrapper().getUpgradeHandler();
+            for(int i=0;i<handler.getSlots();i++)if(handler.getStackInSlot(i).isEmpty()) {
+                require(handler.insertItem(i,stack,false).isEmpty(),"native upgrade insertion rejected");return;
+            }
+            throw new IllegalStateException("native upgrade slot unavailable");
+        }
         void transfer(String id) {
             equip("diamond_backpack"); var menu = open(); int b = JournalMenu.BAG_START; var bag = JournalBagContainer.handler(p).orElseThrow();
             switch(id.substring("transfer.".length())) {
@@ -324,8 +338,10 @@ public final class JournalContract {
                     bag.setStackInSlot(0,new ItemStack(Items.TORCH,7)); ItemStack old=FixtureBackpack.equipped(p).orElseThrow().stack();
                     var curio=CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow();
                     curio.getStacks().setStackInSlot(0,new ItemStack(item("sophisticatedbackpacks:backpack")));
+                    com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(p);
                     menu.getSlot(b).set(new ItemStack(Items.STONE,3));
-                    require(bag.getStackInSlot(0).is(Items.TORCH) && bag.getStackInSlot(0).getCount()==7 && menu.getSlot(b).getItem().is(Items.STONE),"live replacement mutated old bag");
+                    require(bag.getStackInSlot(0).is(Items.TORCH) && bag.getStackInSlot(0).getCount()==7 && menu.getSlot(b).getItem().isEmpty()
+                        && JournalBagContainer.read(p,0).isEmpty(),"stale menu redirected a write into the replacement bag");
                 }
                 case "foreign_no_bag" -> {
                     equip("none");p.openMenu(new SimpleMenuProvider((n,inv,owner)->ChestMenu.threeRows(n,inv,new SimpleContainer(27)),Component.literal("No-bag host contract fixture")));
@@ -336,10 +352,12 @@ public final class JournalContract {
                 }
                 case "cap_limit" -> {
                     equip("netherite_backpack");menu=open();bag=JournalBagContainer.handler(p).orElseThrow();
-                    require(bag.getSlots()>JournalMenu.BAG_COUNT,"largest loaded bag lacks cap-boundary precondition");
-                    bag.setStackInSlot(JournalMenu.BAG_COUNT,new ItemStack(Items.TORCH,1));var before=ledger();
+                    require(bag.getSlots()>72,"largest loaded bag lacks full-capacity precondition");
+                    int last=bag.getSlots()-1;
+                    bag.setStackInSlot(last,new ItemStack(Items.TORCH,1));var before=ledger();
                     int found=p.getInventory().findSlotMatchingUnusedItem(new ItemStack(Items.TORCH));
-                    require(found==-1&&before.equals(ledger()),"recipe gathering exposed hidden beyond-cap storage: "+found);
+                    require(found==1000+last&&before.equals(ledger()),"recipe gathering cannot see last native bag cell: "+found);
+                    require(p.getInventory().getItem(1000+bag.getSlots()).isEmpty(),"first invalid native address is exposed");
                 }
                 case "foreign_surplus" -> {
                     p.closeContainer();p.openMenu(new SimpleMenuProvider((n,inv,owner)->ChestMenu.threeRows(n,inv,new SimpleContainer(27)),Component.literal("Surplus contract fixture")));
@@ -418,14 +436,53 @@ public final class JournalContract {
                         beforeClient=ledger();action=id.endsWith("emi_fill")?"emi_fill":"recipe_fill";request.addProperty("recipe_id",clientRecipe.getId().toString());
                     }
                     case "client.geometry_wide", "client.geometry_compact" -> {
-                        CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks().setStackInSlot(0,new ItemStack(item("sophisticatedbackpacks:netherite_backpack")));
+                        if(preparedClients.add(id)) {
+                            CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks().setStackInSlot(0,new ItemStack(item("sophisticatedbackpacks:netherite_backpack")));
+                            com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(p);
+                            request=null;return; // Allow the production stale-binding close/reopen lifecycle.
+                        }
                         action="resize";request.addProperty("width",id.endsWith("wide")?1920:1280);request.addProperty("height",id.endsWith("wide")?1080:720);
                     }
+                    case "client.oversized_snapshot" -> {
+                        if(preparedClients.add(id)) {
+                            equip("netherite_backpack");addStackUpgrade("stack_upgrade_omega_tier");
+                            var access=com.bettercontent.betterjournalinventory.PortableStorageAccess.resolve(p,com.bettercontent.betterjournalinventory.PortableStorageAccess.binding(p)).orElseThrow();
+                            require(access.insert(0,new ItemStack(Items.TORCH,Integer.MAX_VALUE),false).isEmpty(),"maximum-count fixture insertion failed");
+                            require(access.insert(access.capacity()-1,new ItemStack(Items.TORCH,300),false).isEmpty(),"last-cell oversized insertion failed");
+                            open();request=null;return;
+                        }
+                        action="snapshot";
+                    }
+                    case "client.destination_reveal" -> {
+                        if(preparedClients.add(id)) {
+                            clearCurrent();fill("full",new ItemStack(Items.OAK_PLANKS));
+                            var bag=JournalBagContainer.handler(p).orElseThrow();bag.setStackInSlot(bag.getSlots()-1,ItemStack.EMPTY);
+                            clientRecipe=recipe("planks");seed((JournalMenu)menu,clientRecipe,1);request=null;return;
+                        }
+                        beforeClient=ledger();action="click";request.addProperty("slot",JournalMenu.RESULT);
+                        request.addProperty("button",0);request.addProperty("click_type","QUICK_MOVE");
+                    }
+                    case "client.oversized_pickup", "client.oversized_return" -> {
+                        beforeClient=ledger();action="click";request.addProperty("slot",JournalMenu.BAG_START);
+                        request.addProperty("button",0);request.addProperty("click_type","PICKUP");
+                    }
+                    case "client.pagination_compact", "client.pagination_chest" -> {
+                        if(id.endsWith("chest") && preparedClients.add(id)) {
+                            p.closeContainer();
+                            p.openMenu(new SimpleMenuProvider((n,inv,owner)->ChestMenu.threeRows(n,inv,new SimpleContainer(27)),Component.literal("Paged native chest fixture")));
+                            request=null;return;
+                        }
+                        beforeClient=ledger();action="pagination_all";
+                    }
                     case "client.bag_replace" -> {
+                        if(preparedClients.add(id)) {
                         var oldAccess=FixtureBackpack.equipped(p).orElseThrow();oldBag=oldAccess.stack();oldBagKey=key(oldBag);oldBagId=oldAccess.id();oldBagContents=new TreeMap<>();var h=JournalBagContainer.handler(p).orElseThrow();
                         for(int i=0;i<h.getSlots();i++) oldBagContents.put(i,h.getStackInSlot(i).copy());
                         // Replace live while menu remains open; this is fixture setup, not the interaction under test.
                         CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks().setStackInSlot(0,new ItemStack(item("sophisticatedbackpacks:backpack")));
+                        com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(p);
+                        request=null;return;
+                        }
                         action="snapshot";
                     }
                     default -> throw new IllegalStateException("unimplemented client row "+id);
@@ -466,11 +523,38 @@ public final class JournalContract {
                             case "client.geometry_wide", "client.geometry_compact" -> {
                                 var observed=response.getAsJsonObject("snapshot");boolean wide=id.endsWith("wide");
                                 require(observed.get("viewport_width").getAsInt()==(wide?1920:1280)&&observed.get("viewport_height").getAsInt()==(wide?1080:720),"native viewport resize not applied");
-                                for(int i=0;i<JournalMenu.BAG_START+JournalMenu.BAG_COUNT;i++)require(observed.getAsJsonArray("slots").get(i).getAsJsonObject().get("reachable").getAsBoolean(),"inventory slot not reachable at acceptance resolution: "+i);
+                                for(int i=0;i<JournalMenu.BAG_START;i++)require(observed.getAsJsonArray("slots").get(i).getAsJsonObject().get("reachable").getAsBoolean(),"fixed inventory slot not reachable at acceptance resolution: "+i);
+                                require(observed.get("storage_pages").getAsInt()>0,"full storage has no accessible pages");
+                            }
+                            case "client.destination_reveal" -> {
+                                ItemStack output=clientRecipe.getResultItem(p.level().registryAccess());
+                                var delta=new TreeMap<String,Long>();
+                                for(Ingredient ingredient:clientRecipe.getIngredients())if(!ingredient.isEmpty())delta.merge(key(ingredient.getItems()[0]),-1L,Long::sum);
+                                delta.merge(key(output),(long)output.getCount(),Long::sum);
+                                require(ContractLedger.matches(beforeClient,ledger(),delta),"offpage craft output/remainder accounting");
+                                var journal=(JournalMenu)p.containerMenu;int target=journal.bagStart()+journal.bagCount()-1;
+                                require(p.containerMenu.getSlot(target).getItem().is(output.getItem()),"deterministic offpage destination missing");
+                                var observed=response.getAsJsonObject("snapshot");
+                                require(observed.get("storage_page").getAsInt()>0 && observed.getAsJsonArray("storage_visible").asList().contains(new JsonPrimitive(target)),"explicit delivered destination was not revealed");
+                            }
+                            case "client.oversized_snapshot", "client.oversized_pickup", "client.oversized_return" -> {
+                                int expected=id.endsWith("pickup") ? Integer.MAX_VALUE-64 : Integer.MAX_VALUE;
+                                require(JournalBagContainer.read(p,0).getCount()==expected,"maximum native count corrupted");
+                                int last=FixtureBackpack.equipped(p).orElseThrow().slots().getSlots()-1;
+                                require(JournalBagContainer.read(p,last).getCount()==300,"offpage count above255 corrupted");
+                                require(p.containerMenu.getCarried().getCount()==(id.endsWith("pickup")?64:0),"oversized cursor or return loss");
+                                if(!id.endsWith("snapshot"))require(beforeClient.equals(ledger()),"oversized client pickup/return changed full-NBT ownership");
+                            }
+                            case "client.pagination_compact", "client.pagination_chest" -> {
+                                var observed=response.getAsJsonObject("snapshot");
+                                require(beforeClient.equals(ledger()),"page traversal mutated contents/cursor ownership");
+                                require(observed.get("pagination_all_passed").getAsBoolean(),"not every native cell/page is reachable");
+                                require(observed.get("pagination_all_cellcount").getAsInt()==FixtureBackpack.equipped(p).orElseThrow().slots().getSlots(),"page coverage capacity differs");
+                                require(observed.get("pagination_all_pagecount").getAsInt()>1,"compact pagination precondition absent");
                             }
                             case "client.bag_replace" -> {
                                 var current=FixtureBackpack.equipped(p).orElseThrow();
-                                require(current.slots().getSlots()<72&&!current.id().equals(oldBagId),"bag did not rebind distinct identity/tier");
+                                require(current.slots().getSlots()==((net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem)current.stack().getItem()).getNumberOfSlots()&&!current.id().equals(oldBagId),"bag did not rebind distinct identity/tier");
                                 var oldWrapper=oldBag.getCapability(net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper.getCapabilityInstance()).orElseThrow(()->new IllegalStateException("old bag capability missing"));
                                 require(oldWrapper.getContentsUuid().orElseThrow().equals(oldBagId)&&key(oldBag).equals(oldBagKey),"old bag identity/NBT changed");
                                 for(var entry:oldBagContents.entrySet())require(ItemStack.matches(oldWrapper.getInventoryHandler().getStackInSlot(entry.getKey()),entry.getValue()),"old bag contents mutated at "+entry.getKey());

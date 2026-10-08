@@ -1,130 +1,229 @@
 package com.bettercontent.betterjournalinventory;
 
+import com.bettercontent.betterjournalinventory.core.ForeignStoragePacking;
+import com.bettercontent.betterjournalinventory.core.StoragePages;
+import com.bettercontent.betterjournalinventory.core.StorageIntent;
 import com.bettercontent.betterjournalinventory.mixin.SlotPositionAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.LoggerFactory;
+
+import java.util.Objects;
+import java.util.WeakHashMap;
 
 /**
- * Presentation chrome for foreign container screens: the bag window rides on
- * the menu's own (bag-backed) player-main slots and the fixed surplus block,
- * both repositioned beside the native storage; the native player-grid artwork
- * is covered completely. All interaction is vanilla menu behavior on those
- * real slots. Exotic menus keep their full native layout plus a warning.
+ * Foreign hosts retain their native first-27 player window and every native control. Only the
+ * descriptor-authored surplus slots receive a grow-then-page side/header region. No duplicates,
+ * slot ID changes, GUI scale changes, storage scrolling, or client-Curios capacity inference.
  */
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class JournalSurfaceChrome {
-    private static final int COLUMNS = JournalClient.BAG_COLUMNS;
-    private static final int WIDTH = COLUMNS * 20 + 16;
-
+    private static final WeakHashMap<AbstractContainerScreen<?>, State> STATES = new WeakHashMap<>();
     private JournalSurfaceChrome() {}
-
+    private static final class State {
+        final StoragePages pages = new StoragePages();
+        StorageBinding binding;
+        ForeignStoragePacking.Layout layout;
+        final StorageIntent intent = new StorageIntent();
+        boolean limitReported;
+    }
     private static AbstractContainerScreen<?> host(Screen screen) {
         return screen instanceof AbstractContainerScreen<?> container
             && !(screen instanceof JournalInventoryScreen)
-            && !(screen instanceof net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen)
-            ? container : null;
+            && !(screen instanceof net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen) ? container : null;
     }
-
-    private record Layout(int x, int y) {}
-
-    private static Layout panelLayout(AbstractContainerScreen<?> screen, int rows) {
-        int height = 45 + rows * 20;
-        int left = screen.getGuiLeft() - WIDTH - 8;
-        int right = screen.getGuiLeft() + screen.getXSize() + 8;
-        int x = left >= 4 ? left : right + WIDTH <= screen.width - 4 ? right : screen.width - WIDTH - 4;
-        return new Layout(x, Math.max(4, (screen.height - height) / 2));
-    }
-
-    private static int bagCapacity() {
-        var player = Minecraft.getInstance().player;
-        var bag = player == null ? null : EquippedBackpackView.of(player);
-        return bag == null ? 0 : Math.min(bag.storageSlots(), JournalMenu.BAG_COUNT);
-    }
-
-    @SubscribeEvent
-    public static void render(ScreenEvent.BackgroundRendered event) {
-        var screen = host(event.getScreen());
-        if (screen == null) return;
-        var player = Minecraft.getInstance().player;
-        if (player == null) return;
-        JournalMenus.SurplusAccess access = JournalMenus.surplus(screen.getMenu());
-        if (access.betterjournalinventory$surplusStart() < 0) {
-            if (hasPlayerSlots(screen, player.getInventory()))
-                event.getGuiGraphics().drawString(Minecraft.getInstance().font,
-                    "MENU TRANSFER UNAVAILABLE", 4, 4, JournalClient.INK, false);
-            return;
+    private static ForeignStoragePacking.Rect nativeBounds(AbstractContainerScreen<?> screen) {
+        int left = screen.getGuiLeft(), top = screen.getGuiTop();
+        int right = left + screen.getXSize(), bottom = top + screen.getYSize();
+        for (var child : screen.children()) if (child instanceof AbstractWidget widget && widget.visible) {
+            left = Math.min(left, widget.getX()); top = Math.min(top, widget.getY());
+            right = Math.max(right, widget.getX() + widget.getWidth());
+            bottom = Math.max(bottom, widget.getY() + widget.getHeight());
         }
-        int capacity = bagCapacity();
-        int rows = Math.max(1, (capacity + COLUMNS - 1) / COLUMNS);
-        Layout panel = panelLayout(screen, rows);
-        position(screen, player.getInventory(), access, capacity, panel);
-        hideMainGrid(event.getGuiGraphics(), screen, player.getInventory());
-        drawPanel(event.getGuiGraphics(), screen, panel, capacity, rows);
+        return new ForeignStoragePacking.Rect(left, top, right - left, bottom - top);
     }
-
-    private static boolean hasPlayerSlots(AbstractContainerScreen<?> screen, Inventory inventory) {
-        for (Slot slot : screen.getMenu().slots) if (slot.container == inventory) return true;
-        return false;
+    private static State state(AbstractContainerScreen<?> screen) {
+        if (host(screen) == null) return null;
+        JournalMenus.SurplusAccess access = JournalMenus.surplus(screen.getMenu());
+        StorageBinding binding = access.betterjournalinventory$binding();
+        int start = access.betterjournalinventory$surplusStart(), count = access.betterjournalinventory$surplusCount();
+        int bagStart = access.betterjournalinventory$surplusBagStart();
+        if (binding == null || start < 0 || count < 0 || bagStart < 0
+            || (long) start + count > screen.getMenu().slots.size() || (long) bagStart + count > binding.capacity()) return null;
+        State state = STATES.computeIfAbsent(screen, ignored -> new State());
+        var layout = ForeignStoragePacking.plan(screen.width, screen.height, nativeBounds(screen), count);
+        int oldFirst = state.pages.first();
+        boolean changedBinding = !Objects.equals(state.binding, binding);
+        boolean changedGeometry = !Objects.equals(state.layout, layout);
+        state.pages.configure(binding, count, layout.pageSize());
+        state.binding = binding;
+        state.layout = layout;
+        if (changedBinding) state.intent.clear();
+        if (changedBinding || changedGeometry || oldFirst != state.pages.first()) clearPageInput(screen);
+        position(screen, access, state);
+        if (count > 0 && layout.limited() && !state.limitReported) {
+            state.limitReported = true;
+            LoggerFactory.getLogger("better_journal_inventory/layout").info(
+                "journal-layout-limit: no non-overlapping foreign storage region; native controls retained; menu={} capacity={}",
+                screen.getMenu().getClass().getName(), binding.capacity());
+        }
+        if (!layout.limited()) state.limitReported = false;
+        return state;
     }
-
-    private static void position(AbstractContainerScreen<?> screen, Inventory inventory,
-                                 JournalMenus.SurplusAccess access, int capacity, Layout panel) {
-        int surplusStart = access.betterjournalinventory$surplusStart();
-        for (Slot slot : screen.getMenu().slots) {
-            int bagIndex = -1;
-            if (slot.container == inventory && slot.getSlotIndex() >= 9 && slot.getSlotIndex() < 36) {
-                bagIndex = slot.getSlotIndex() - 9;
-            } else {
-                int offset = menuIndexOf(screen, slot) - surplusStart;
-                if (surplusStart >= 0 && offset >= 0 && offset < JournalMenu.BAG_COUNT - 27) bagIndex = 27 + offset;
-            }
-            if (bagIndex < 0) continue;
+    private static void clearPageInput(AbstractContainerScreen<?> screen) {
+        screen.clearDraggingState();
+        ((ContainerScreenPagingAccess) screen).betterjournalinventory$clearPageInput();
+    }
+    private static void position(AbstractContainerScreen<?> screen, JournalMenus.SurplusAccess access, State state) {
+        int start = access.betterjournalinventory$surplusStart(), count = access.betterjournalinventory$surplusCount();
+        for (int local = 0; local < count; local++) {
+            Slot slot = screen.getMenu().getSlot(start + local);
             int x = -2000, y = -2000;
-            if (bagIndex < capacity) {
-                x = panel.x() + 8 + (bagIndex % COLUMNS) * 20;
-                y = panel.y() + 28 + (bagIndex / COLUMNS) * 20;
+            if (state.pages.visible(local) && !state.layout.limited()) {
+                var cell = state.layout.cell(local - state.pages.first());
+                x = cell.x() - screen.getGuiLeft(); y = cell.y() - screen.getGuiTop();
             }
             ((SlotPositionAccessor) slot).betterjournalinventory$setX(x);
             ((SlotPositionAccessor) slot).betterjournalinventory$setY(y);
         }
     }
-
-    private static int menuIndexOf(AbstractContainerScreen<?> screen, Slot slot) {
-        for (int i = 0; i < screen.getMenu().slots.size(); i++) if (screen.getMenu().slots.get(i) == slot) return i;
-        return -1;
+    @SubscribeEvent
+    public static void init(ScreenEvent.Init.Post event) {
+        var screen = host(event.getScreen());
+        if (screen != null) state(screen);
     }
-
-    private static void hideMainGrid(GuiGraphics g, AbstractContainerScreen<?> screen, Inventory inventory) {
-        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
-        for (Slot slot : screen.getMenu().slots) {
-            if (slot.container != inventory || slot.getSlotIndex() < 9 || slot.getSlotIndex() >= 36) continue;
-            if (slot.x < 0 || slot.y < 0) continue;
-            minX = Math.min(minX, slot.x); minY = Math.min(minY, slot.y);
-            maxX = Math.max(maxX, slot.x + 16); maxY = Math.max(maxY, slot.y + 16);
-        }
-        if (minX == Integer.MAX_VALUE) return;
-        g.fill(screen.getGuiLeft() + minX - 4, screen.getGuiTop() + minY - 4,
-            screen.getGuiLeft() + maxX + 4, screen.getGuiTop() + maxY + 4, JournalClient.PAPER);
+    @SubscribeEvent
+    public static void render(ScreenEvent.BackgroundRendered event) {
+        var screen = host(event.getScreen());
+        if (screen == null) return;
+        State state = state(screen);
+        if (state == null) return; // Binding/ordered slot installation is not ready; never guess from Curios.
+        var access = JournalMenus.surplus(screen.getMenu());
+        if (access.betterjournalinventory$surplusCount() == 0) return;
+        draw(event.getGuiGraphics(), screen, state, access);
     }
-
-    private static void drawPanel(GuiGraphics g, AbstractContainerScreen<?> screen, Layout panel, int capacity, int rows) {
-        int height = 45 + rows * 20;
-        g.fill(panel.x(), panel.y(), panel.x() + WIDTH, panel.y() + height, JournalClient.PAPER);
-        g.fill(panel.x(), panel.y(), panel.x() + WIDTH, panel.y() + 2, JournalClient.RULE);
-        g.drawString(Minecraft.getInstance().font, "BACKPACK / " + capacity,
-            panel.x() + 8, panel.y() + 9, JournalClient.INK, false);
-        for (int slot = 0; slot < capacity; slot++) {
-            int x = panel.x() + 8 + (slot % COLUMNS) * 20, y = panel.y() + 28 + (slot / COLUMNS) * 20;
-            g.fill(x - 1, y - 1, x + 17, y + 17, JournalClient.RULE);
-            g.fill(x + 1, y + 1, x + 15, y + 15, JournalClient.FIELD);
+    private static void draw(GuiGraphics g, AbstractContainerScreen<?> screen, State state, JournalMenus.SurplusAccess access) {
+        var panel = state.layout.limited() ? state.layout.pager() : state.layout.panel();
+        if (panel.width() == 0 || panel.height() == 0) return;
+        g.fill(panel.x(), panel.y(), panel.x() + panel.width(), panel.y() + panel.height(), JournalClient.PAPER);
+        g.fill(panel.x(), panel.y(), panel.x() + panel.width(), panel.y() + 2, JournalClient.RULE);
+        var font = Minecraft.getInstance().font;
+        String heading = state.layout.limited() ? "NO BAG ROOM" : "BAG / " + state.binding.capacity();
+        g.drawString(font, font.plainSubstrByWidth(heading, panel.width() - 16), panel.x() + 8, panel.y() + 7, JournalClient.INK, false);
+        drawNavigation(g, state.layout.previous(), "<", state.pages.page() > 0);
+        drawNavigation(g, state.layout.next(), ">", state.pages.page() + 1 < state.pages.count());
+        String page = (state.pages.page() + 1) + "/" + state.pages.count();
+        g.drawString(font, font.plainSubstrByWidth(page, panel.width() - 48), panel.x() + 24, panel.y() + 22, JournalClient.INK, false);
+        if (state.layout.limited()) return;
+        for (int local = state.pages.first(); local < state.pages.end(); local++) {
+            var cell = state.layout.cell(local - state.pages.first());
+            g.fill(cell.x() - 1, cell.y() - 1, cell.x() + 17, cell.y() + 17, JournalClient.RULE);
+            g.fill(cell.x() + 1, cell.y() + 1, cell.x() + 15, cell.y() + 15, JournalClient.FIELD);
         }
+    }
+    private static void drawNavigation(GuiGraphics g, ForeignStoragePacking.Rect rect, String label, boolean active) {
+        g.fill(rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height(), JournalClient.RULE);
+        g.fill(rect.x() + 1, rect.y() + 1, rect.x() + rect.width() - 1, rect.y() + rect.height() - 1, JournalClient.FIELD);
+        g.drawString(Minecraft.getInstance().font, label, rect.x() + 4, rect.y() + 2, active ? JournalClient.INK : JournalClient.MUTED, false);
+    }
+    public static void changeStoragePage(AbstractContainerScreen<?> screen, int direction) {
+        State state = state(screen);
+        if (state != null) state.intent.clear();
+        if (state != null && state.pages.move(direction)) {
+            clearPageInput(screen);
+            position(screen, JournalMenus.surplus(screen.getMenu()), state);
+        }
+    }
+    /** The network owner calls only for the first positive authoritative destination of a pending action. */
+    public static void revealStorageSlot(AbstractContainerScreen<?> screen, int absoluteMenuSlot) {
+        State state = state(screen);
+        if (state == null) return;
+        var access = JournalMenus.surplus(screen.getMenu());
+        int local = absoluteMenuSlot - access.betterjournalinventory$surplusStart();
+        if (local < 0 || local >= access.betterjournalinventory$surplusCount()) return;
+        state.pages.reveal(local);
+        state.intent.clear();
+        clearPageInput(screen);
+        position(screen, access, state);
+    }
+    public static boolean storageSlotPresented(AbstractContainerScreen<?> screen, int absoluteMenuSlot) {
+        State state = state(screen);
+        if (state == null) return true;
+        var access = JournalMenus.surplus(screen.getMenu());
+        int local = absoluteMenuSlot - access.betterjournalinventory$surplusStart();
+        return local < 0 || local >= access.betterjournalinventory$surplusCount()
+            || !state.layout.limited() && state.pages.visible(local);
+    }
+    private static java.util.List<StorageIntent.Item> observeStorage(AbstractContainerScreen<?> screen, State state) {
+        var access = JournalMenus.surplus(screen.getMenu());
+        int capacity = state.binding.capacity(), bagStart = access.betterjournalinventory$surplusBagStart();
+        var observations = new java.util.ArrayList<StorageIntent.Item>(java.util.Collections.nCopies(capacity, new StorageIntent.Item("", 0)));
+        var player = Minecraft.getInstance().player;
+        if (bagStart > 0 && player != null) for (Slot slot : screen.getMenu().slots) {
+            int index = slot.getSlotIndex() - 9;
+            if (slot.container == player.getInventory() && index >= 0 && index < Math.min(bagStart, capacity))
+                observations.set(index, JournalClient.storageObservation(slot.getItem()));
+        }
+        for (int local = 0; local < access.betterjournalinventory$surplusCount(); local++)
+            observations.set(bagStart + local, JournalClient.storageObservation(screen.getMenu().getSlot(access.betterjournalinventory$surplusStart() + local).getItem()));
+        return observations;
+    }
+    public static void noteStorageIntent(AbstractContainerScreen<?> screen) {
+        State state = state(screen);
+        if (state != null) state.intent.begin(state.binding, observeStorage(screen, state), 100);
+    }
+    public static boolean hasPendingStorageIntent(AbstractContainerScreen<?> screen) { State state = STATES.get(screen); return state != null && state.intent.pending(); }
+    public static void clearStorageIntent(AbstractContainerScreen<?> screen) { State state = STATES.get(screen); if (state != null) state.intent.clear(); }
+    /** Counts packet callback: never reveals on a passive update without a captured pending action. */
+    public static void authoritativeStorageChanged(AbstractContainerScreen<?> screen) {
+        State state = state(screen);
+        if (state == null || !state.intent.pending()) return;
+        int index = state.intent.firstPositive(state.binding, observeStorage(screen, state));
+        if (index < 0) return;
+        var access = JournalMenus.surplus(screen.getMenu());
+        int bagStart = access.betterjournalinventory$surplusBagStart();
+        if (index >= bagStart) revealStorageSlot(screen, access.betterjournalinventory$surplusStart() + index - bagStart);
+        // An earlier positive alias destination is already visible in the untouched native grid.
+    }
+    public static String layoutLimit(AbstractContainerScreen<?> screen) { State state = state(screen); return state != null && JournalMenus.surplus(screen.getMenu()).betterjournalinventory$surplusCount() > 0 && state.layout.limited() ? "no non-overlapping foreign storage region" : ""; }
+    public static int storagePage(AbstractContainerScreen<?> screen) { State state = state(screen); return state == null ? 0 : state.pages.page(); }
+    public static int storagePageCount(AbstractContainerScreen<?> screen) { State state = state(screen); return state == null ? 1 : state.pages.count(); }
+
+    @SubscribeEvent
+    public static void mouse(ScreenEvent.MouseButtonPressed.Pre event) {
+        var screen = host(event.getScreen());
+        if (screen == null || event.getButton() != 0) return;
+        State state = state(screen);
+        if (state == null || state.layout.pager().width() == 0) return;
+        if (state.layout.previous().contains(event.getMouseX(), event.getMouseY())) {
+            changeStoragePage(screen, -1); event.setCanceled(true);
+        } else if (state.layout.next().contains(event.getMouseX(), event.getMouseY())) {
+            changeStoragePage(screen, 1); event.setCanceled(true);
+        }
+    }
+    @SubscribeEvent
+    public static void key(ScreenEvent.KeyPressed.Pre event) {
+        var screen = host(event.getScreen());
+        if (screen == null || JournalClient.textInputFocused(screen)) return;
+        int direction = event.getKeyCode() == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : event.getKeyCode() == GLFW.GLFW_KEY_PAGE_UP ? -1 : 0;
+        if (direction == 0) return;
+        State state = state(screen);
+        if (state != null && JournalMenus.surplus(screen.getMenu()).betterjournalinventory$surplusCount() > 0) {
+            changeStoragePage(screen, direction); event.setCanceled(true);
+        }
+    }
+    @SubscribeEvent
+    public static void tick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
+        for (State state : STATES.values()) state.intent.tick();
     }
 }

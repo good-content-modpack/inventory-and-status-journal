@@ -1,0 +1,82 @@
+package com.bettercontent.betterjournalinventory;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/** Client binding metadata only; actual item projection remains the native handler/menu. */
+@Mod.EventBusSubscriber(modid="better_journal_inventory",value=Dist.CLIENT)
+public final class StorageClientNetwork {
+    private static final java.util.Map<Integer,StorageNetwork.OpenBinding> pending=new java.util.HashMap<>();
+    private static final java.util.Map<Integer,Integer> waiting=new java.util.HashMap<>();
+    /** At most one deferred server-authored wire update per pending descriptor, never an inventory authority. */
+    private static final java.util.Map<Integer,StorageNetwork.Counts> deferredCounts=new java.util.HashMap<>();
+    private StorageClientNetwork() {}
+    public static void open(StorageNetwork.OpenBinding packet) {
+        if(prepare(packet)) {
+            pending.remove(packet.menu());waiting.remove(packet.menu());
+            var counts=deferredCounts.remove(packet.menu());if(counts!=null)counts(counts);
+            return;
+        }
+        pending.put(packet.menu(),packet);waiting.put(packet.menu(),0);
+    }
+    private static boolean prepare(StorageNetwork.OpenBinding packet) {
+        var mc=Minecraft.getInstance();if(mc.player==null)return false;
+        var menu=packet.menu()==0 ? mc.player.inventoryMenu : mc.player.containerMenu;
+        if(menu.containerId!=packet.menu())return false;
+        if(menu instanceof JournalMenu journal && !journal.binding().equals(packet.binding()))return true;
+        if(!NativeStorageConfiguration.applyClient(mc.player,packet.binding(),packet.upgrades(),packet.settings()))return false;
+        if(packet.menu()==0) {
+            ((JournalMenus.SurplusAccess)menu).betterjournalinventory$setBinding(packet.binding(),0,0);
+            StorageTransfers.bindOwner(menu,mc.player);
+        } else if(!(menu instanceof JournalMenu) && !SurplusInstaller.install(menu,mc.player,packet.binding())
+            && !packet.binding().equals(StorageTransfers.binding(menu)))return true;
+        JournalUi.CHANNEL.sendToServer(new StorageNetwork.Ready(packet.menu(),packet.binding()));
+        return true;
+    }
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
+        if(event.phase!=TickEvent.Phase.END || pending.isEmpty())return;
+        var mc=Minecraft.getInstance();if(mc.player==null){pending.clear();waiting.clear();deferredCounts.clear();return;}
+        var iterator=pending.entrySet().iterator();
+        while(iterator.hasNext()) {
+            var packet=iterator.next().getValue();
+            if(waiting.merge(packet.menu(),1,Integer::sum)>200){
+                iterator.remove();waiting.remove(packet.menu());deferredCounts.remove(packet.menu());
+                if(mc.player.containerMenu.containerId==packet.menu())mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Backpack configuration is not synchronized; reopen this container."),false);
+                continue;
+            }
+            if(!prepare(packet))continue;
+            iterator.remove();waiting.remove(packet.menu());
+            var counts=deferredCounts.remove(packet.menu());if(counts!=null)counts(counts);
+        }
+    }
+    public static void counts(StorageNetwork.Counts packet) {
+        var mc=Minecraft.getInstance();if(mc.player==null)return;
+        if(pending.containsKey(packet.menu())){deferredCounts.put(packet.menu(),packet);return;}
+        var menu=packet.menu()==0 ? mc.player.inventoryMenu : mc.player.containerMenu;
+        if(menu.containerId!=packet.menu() || !packet.binding().equals(StorageTransfers.binding(menu))
+            || menu.getStateId()!=packet.state())return;
+        var access=PortableStorageAccess.resolve(mc.player,packet.binding());if(access.isEmpty())return;
+        for(var entry:packet.slots()) {
+            int b=StorageTransfers.bagIndex(menu,mc.player,entry.slot());
+            if(b<0 || b>=access.get().capacity() || entry.quantity()>access.get().limit(b,entry.identity()))return;
+            ItemStack current=menu.slots.get(entry.slot()).getItem();
+            if(!ItemStack.isSameItemSameTags(current,entry.identity()) && !(current.isEmpty() && entry.identity().isEmpty()))return;
+        }
+        for(var entry:packet.slots()) {
+            ItemStack item=entry.identity().copy();if(!item.isEmpty())item.setCount(entry.quantity());
+            menu.slots.get(entry.slot()).set(item);
+        }
+        if(mc.screen instanceof JournalInventoryScreen journal)journal.authoritativeStorageChanged();
+        else if(mc.screen instanceof AbstractContainerScreen<?> nativeScreen)JournalSurfaceChrome.authoritativeStorageChanged(nativeScreen);
+    }
+    public static void noteIntent(int menuId) {
+        var mc=Minecraft.getInstance();if(mc.player==null || mc.player.containerMenu.containerId!=menuId)return;
+        if(mc.screen instanceof JournalInventoryScreen journal)journal.noteStorageIntent();
+        else if(mc.screen instanceof AbstractContainerScreen<?> nativeScreen)JournalSurfaceChrome.noteStorageIntent(nativeScreen);
+    }
+}

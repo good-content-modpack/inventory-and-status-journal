@@ -1,9 +1,9 @@
 package com.bettercontent.betterjournalinventory.mixin;
 
 import com.bettercontent.betterjournalinventory.BagFaceBinding;
+import com.bettercontent.betterjournalinventory.PortableStorageAccess;
 import com.bettercontent.betterjournalinventory.core.BagFace;
 import net.minecraft.core.NonNullList;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.StackedContents;
@@ -50,10 +50,9 @@ public abstract class InventoryFaceMixin {
         if (stack != null) result.setReturnValue(stack);
     }
 
-    @Inject(method = "removeItem(Lnet/minecraft/world/item/ItemStack;)V", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "removeItem(Lnet/minecraft/world/item/ItemStack;)V", at = @At("HEAD"))
     private void betterjournalinventory$faceRemoveStack(ItemStack stack, CallbackInfo ci) {
-        if (BagFaceBinding.bag(player).isEmpty()) return;
-        ci.cancel();
+        // Vanilla removes by object identity, not by consuming equivalent copied stacks.
         BagFaceBinding.faceRemoveStack(player, stack);
     }
 
@@ -106,8 +105,50 @@ public abstract class InventoryFaceMixin {
         result.setReturnValue(BagFaceBinding.findMatch(player, stack, (Inventory) (Object) this));
     }
 
-    @Inject(method = "load", at = @At("TAIL"))
-    private void betterjournalinventory$drainLegacy(ListTag list, CallbackInfo ci) {
-        BagFaceBinding.drainLegacy((Inventory) (Object) this, player);
+    @Inject(method = "findSlotMatchingItem", at = @At("HEAD"), cancellable = true)
+    private void journalWindowMatch(ItemStack stack, CallbackInfoReturnable<Integer> callback) {
+        if (!player.getAbilities().instabuild) callback.setReturnValue(BagFaceBinding.findWindowMatch(player, stack, (Inventory)(Object)this));
     }
+    @Inject(method = "pickSlot", at = @At("HEAD"), cancellable = true)
+    private void journalPickSlot(int index, CallbackInfo callback) {
+        if (player.getAbilities().instabuild) return;
+        callback.cancel(); BagFaceBinding.pickSlot((Inventory)(Object)this, index);
+    }
+    @Inject(method = "setPickedItem", at = @At("HEAD"), cancellable = true)
+    private void journalSetPicked(ItemStack stack, CallbackInfo callback) {
+        if (player.getAbilities().instabuild) return;
+        callback.cancel(); BagFaceBinding.setPickedItem((Inventory)(Object)this, stack);
+    }
+
+    // Container defaults otherwise count only the 27-slot alias window.
+    public int countItem(net.minecraft.world.item.Item item) { return BagFaceBinding.count(player, s -> s.is(item)); }
+    public boolean hasAnyOf(java.util.Set<net.minecraft.world.item.Item> items) { return hasAnyMatching(s -> items.contains(s.getItem())); }
+    public boolean hasAnyMatching(java.util.function.Predicate<ItemStack> predicate) {
+        return BagFaceBinding.count(player, s -> !s.isEmpty() && predicate.test(s)) > 0;
+    }
+
+    @Inject(method = "contains(Lnet/minecraft/world/item/ItemStack;)Z", at = @At("HEAD"), cancellable = true)
+    private void journalContains(ItemStack stack, CallbackInfoReturnable<Boolean> callback) {
+        callback.setReturnValue(BagFaceBinding.count(player, s -> !s.isEmpty() && ItemStack.isSameItemSameTags(s, stack)) > 0);
+    }
+    @Inject(method = "contains(Lnet/minecraft/tags/TagKey;)Z", at = @At("HEAD"), cancellable = true)
+    private void journalContainsTag(net.minecraft.tags.TagKey<net.minecraft.world.item.Item> tag, CallbackInfoReturnable<Boolean> callback) {
+        callback.setReturnValue(BagFaceBinding.count(player, s -> !s.isEmpty() && s.is(tag)) > 0);
+    }
+    @Inject(method = "isEmpty", at = @At("HEAD"), cancellable = true)
+    private void journalEmpty(CallbackInfoReturnable<Boolean> callback) {
+        callback.setReturnValue(BagFaceBinding.count(player, s -> !s.isEmpty()) == 0);
+    }
+    @Inject(method = "clearOrCountMatchingItems", at = @At("HEAD"), cancellable = true)
+    private void journalClearMatching(java.util.function.Predicate<ItemStack> predicate, int maximum,
+        net.minecraft.world.Container extra, CallbackInfoReturnable<Integer> callback) {
+        callback.setReturnValue(BagFaceBinding.clearMatching(player, predicate, maximum, extra));
+    }
+    @Inject(method = "clearContent", at = @At("HEAD"))
+    private void journalClearBag(CallbackInfo callback) {
+        PortableStorageAccess.resolve(player, PortableStorageAccess.binding(player))
+            .ifPresent(a -> { for (int i = 0; i < a.capacity(); i++)
+                if (!a.item(i).isEmpty() && a.replace(i, ItemStack.EMPTY)) a.markChanged(i); });
+    }
+    // Inventory.load runs before Curios is deserialized; lifecycle migration waits for readiness.
 }

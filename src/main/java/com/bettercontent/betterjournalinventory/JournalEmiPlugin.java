@@ -45,7 +45,7 @@ public final class JournalEmiPlugin implements EmiPlugin {
         @Override
         public List<Slot> getInputSources(JournalMenu menu) {
             List<Slot> slots = new ArrayList<>();
-            for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + JournalMenu.BAG_COUNT; i++)
+            for (int i = JournalMenu.BAG_START; i < JournalMenu.BAG_START + menu.bagCount(); i++)
                 slots.add(menu.getSlot(i));
             for (int i = JournalMenu.HOTBAR_START; i < JournalMenu.BAG_START; i++)
                 slots.add(menu.getSlot(i));

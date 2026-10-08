@@ -128,7 +128,11 @@
     {
       "id": "client.bag_replace",
       "layer": "client"
-    }
+    },
+    {"id":"native.capacity.netherite_backpack","layer":"server"},
+    {"id":"native.storage.memory_filter","layer":"server"},
+    {"id":"native.stack_limit128","layer":"server"},
+    {"id":"native.forge.stale_replacement","layer":"server"}
   ],
   "full": [
     {
@@ -818,6 +822,33 @@
     {
       "id": "client.geometry_compact",
       "layer": "client"
-    }
+    },
+    {"id":"client.pagination_compact","layer":"client"},
+    {"id":"client.pagination_chest","layer":"client"},
+    {"id":"client.oversized_snapshot","layer":"client"},
+    {"id":"client.oversized_pickup","layer":"client"},
+    {"id":"client.oversized_return","layer":"client"},
+    {"id":"client.destination_reveal","layer":"client"},
+    {"id":"native.capacity.none","layer":"server"},
+    {"id":"native.capacity.backpack","layer":"server"},
+    {"id":"native.capacity.copper_backpack","layer":"server"},
+    {"id":"native.capacity.iron_backpack","layer":"server"},
+    {"id":"native.capacity.gold_backpack","layer":"server"},
+    {"id":"native.capacity.diamond_backpack","layer":"server"},
+    {"id":"native.capacity.netherite_backpack","layer":"server"},
+    {"id":"native.simulation.no_bag","layer":"server"},
+    {"id":"native.simulation.virgin","layer":"server"},
+    {"id":"native.simulation.equipped","layer":"server"},
+    {"id":"native.forge.main_full","layer":"server"},
+    {"id":"native.forge.joined_gear","layer":"server"},
+    {"id":"native.forge.directional","layer":"server"},
+    {"id":"native.forge.stale_replacement","layer":"server"},
+    {"id":"native.forge.return_same_bag","layer":"server"},
+    {"id":"native.storage.nbt_distinct","layer":"server"},
+    {"id":"native.storage.memory_filter","layer":"server"},
+    {"id":"native.stack_limit64","layer":"server"},
+    {"id":"native.stack_limit128","layer":"server"},
+    {"id":"native.stack_limit256","layer":"server"},
+    {"id":"native.stack_limit_max_pinned","layer":"server"}
   ]
 }

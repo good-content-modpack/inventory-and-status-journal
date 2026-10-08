@@ -4,47 +4,54 @@ import com.bettercontent.betterjournalinventory.core.BagFace;
 import com.bettercontent.betterjournalinventory.core.ForeignSurface;
 import com.bettercontent.betterjournalinventory.mixin.MenuSlotAdder;
 import com.bettercontent.betterjournalinventory.mixin.StorageExtraSlotAppender;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
-
 import java.util.ArrayList;
-import java.util.List;
 
-/**
- * Appends the fixed surplus block (bag slots 27-71) to foreign container menus
- * at the protocol-visible moments on both peers. The block count is constant —
- * inert beyond the live capacity — so slot ids always match. The visible bag
- * window (bag 0-26) is the menu's own player-main slots, already bag-backed by
- * the Inventory face. Nothing here handles interaction: the slots are real.
- */
+/** Extends recognized native menus using a server-authored storage descriptor. */
 public final class SurplusInstaller {
     private SurplusInstaller() {}
-
     public static void install(AbstractContainerMenu menu, Player player) {
-        if (menu == null || player == null || menu instanceof JournalMenu || menu instanceof InventoryMenu) return;
-        JournalMenus.SurplusAccess access = JournalMenus.surplus(menu);
-        if (access.betterjournalinventory$surplusStart() >= 0) return;
-        Inventory inventory = player.getInventory();
-        List<int[]> playerSlots = new ArrayList<>();
-        for (int i = 0; i < menu.slots.size(); i++) {
+        if (player == null || player.level().isClientSide) return;
+        install(menu, player, PortableStorageAccess.binding(player));
+    }
+    public static boolean install(AbstractContainerMenu menu, Player player, StorageBinding binding) {
+        if (menu == null || player == null || menu instanceof JournalMenu || menu instanceof InventoryMenu) return false;
+        var access = JournalMenus.surplus(menu);
+        if (access.betterjournalinventory$surplusStart() >= 0)
+            return binding.equals(access.betterjournalinventory$binding());
+        var playerSlots = new ArrayList<int[]>(); int window = 0;
+        for (int i=0;i<menu.slots.size();i++) {
             Slot slot = menu.slots.get(i);
-            if (slot.container == inventory) playerSlots.add(new int[]{slot.getSlotIndex(), i});
+            if (slot.container == player.getInventory()) {
+                playerSlots.add(new int[]{slot.getSlotIndex(),i});
+                if (slot.getSlotIndex() >= 9 && slot.getSlotIndex() < 36) window++;
+            }
         }
-        if (!ForeignSurface.supports(menu.getClass().getName(), playerSlots)) return;
-        JournalBagContainer bag = new JournalBagContainer(player);
-        int start = menu.slots.size();
-        for (int b = BagFace.WINDOW; b < BagFace.BAG_SLOTS; b++) {
-            Slot slot = new JournalBagSlot(bag, player, b, -2000, -2000);
-            // Sophisticated menus balance their storage bookkeeping through extra slots.
+        if (!ForeignSurface.supports(menu.getClass().getName(),playerSlots)) {
+            // No guessed host extension. Only metadata for explicitly typed vanilla aliases:
+            // their oversized wire counts still need protection under the global inventory contract.
+            StorageTransfers.bindOwner(menu,player);
+            access.betterjournalinventory$setBinding(binding,0,0);
+            return false;
+        }
+        boolean nativeOwnBag = menu instanceof StorageContainerMenuBase<?> nativeMenu
+            && binding.bagId()!=null && nativeMenu.getStorageWrapper().getContentsUuid().filter(binding.bagId()::equals).isPresent();
+        int first = nativeOwnBag ? binding.capacity() : window == BagFace.WINDOW ? Math.min(BagFace.WINDOW,binding.capacity()) : 0;
+        var bag = new JournalBagContainer(player,binding);
+        int start = menu.slots.size(), count = binding.capacity()-first;
+        for (int b=first;b<binding.capacity();b++) {
+            Slot slot = new JournalBagSlot(bag,player,b,-2000,-2000);
             if (menu instanceof StorageContainerMenuBase<?> storage)
-                ((StorageExtraSlotAppender) storage).betterjournalinventory$addExtraSlot(slot);
-            else
-                ((MenuSlotAdder) menu).betterjournalinventory$addSlot(slot);
+                ((StorageExtraSlotAppender)storage).betterjournalinventory$addExtraSlot(slot);
+            else ((MenuSlotAdder)menu).betterjournalinventory$addSlot(slot);
         }
+        StorageTransfers.bindOwner(menu,player);
+        access.betterjournalinventory$setBinding(binding,first,count);
         access.betterjournalinventory$setSurplusStart(start);
+        return true;
     }
 }

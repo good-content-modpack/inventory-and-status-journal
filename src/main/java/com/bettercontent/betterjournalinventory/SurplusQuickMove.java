@@ -22,7 +22,7 @@ public final class SurplusQuickMove {
     public static ItemStack handle(AbstractContainerMenu menu, Player player, int slotId) {
         JournalMenus.SurplusAccess access = JournalMenus.surplus(menu);
         int start = access.betterjournalinventory$surplusStart();
-        int count = BagFace.BAG_SLOTS - BagFace.WINDOW;
+        int count = access.betterjournalinventory$surplusCount();
         if (!SurplusRules.isSurplus(slotId, start, count)) return menu.quickMoveStack(player, slotId);
         Slot source = menu.getSlot(slotId);
         if (!source.mayPickup(player)) return ItemStack.EMPTY;

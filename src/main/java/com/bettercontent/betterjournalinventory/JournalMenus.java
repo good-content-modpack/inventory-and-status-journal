@@ -22,6 +22,10 @@ public final class JournalMenus {
     public interface SurplusAccess {
         int betterjournalinventory$surplusStart();
         void betterjournalinventory$setSurplusStart(int start);
+        int betterjournalinventory$surplusCount();
+        int betterjournalinventory$surplusBagStart();
+        StorageBinding betterjournalinventory$binding();
+        void betterjournalinventory$setBinding(StorageBinding binding, int bagStart, int count);
     }
 
     public static SurplusAccess surplus(AbstractContainerMenu menu) {
@@ -34,7 +38,7 @@ public final class JournalMenus {
         public static void register(RegisterEvent event) {
             if (!event.getRegistryKey().equals(Registries.MENU)) return;
             event.register(Registries.MENU, helper -> {
-                JOURNAL = new MenuType<>(JournalMenu::new, FeatureFlags.VANILLA_SET);
+                JOURNAL = net.minecraftforge.common.extensions.IForgeMenuType.create(JournalMenu::fromBuffer);
                 helper.register(new ResourceLocation(JournalUi.ID, "journal"), JOURNAL);
             });
         }

@@ -14,6 +14,12 @@ public final class JournalBagSlot extends Slot {
     }
 
     @Override
+    public void setChanged() {
+        super.setChanged();
+        ((JournalBagContainer) container).markChanged(getSlotIndex());
+    }
+
+    @Override
     public boolean mayPlace(ItemStack stack) {
         return container.canPlaceItem(getSlotIndex(), stack);
     }
@@ -25,12 +31,19 @@ public final class JournalBagSlot extends Slot {
 
     @Override
     public int getMaxStackSize() {
-        return Math.min(super.getMaxStackSize(), ((JournalBagContainer) container).slotLimit(getSlotIndex()));
+        return ((JournalBagContainer) container).slotLimit(getSlotIndex());
     }
 
     @Override
     public int getMaxStackSize(ItemStack stack) {
-        return Math.min(getMaxStackSize(), stack.getMaxStackSize());
+        return ((JournalBagContainer) container).slotLimit(getSlotIndex(), stack);
+    }
+
+    @Override
+    public ItemStack remove(int amount) {
+        // A normal cursor must not inherit an upgraded native bag's oversized stack limit.
+        ItemStack present = getItem();
+        return super.remove(Math.min(amount, present.getMaxStackSize()));
     }
 
     @Override
