@@ -1,13 +1,29 @@
-# Better Journal Inventory
+# Better Journal Inventory — native presentation
 
-Forge 1.20.1 client layouts and server-authoritative inventory actions for the Better Content Journal. Its inventory presentation integrates Configurable UI, Curios, Sophisticated Backpacks, RPG Stats, Diet, Systemic Salience, Death's Door, and Fighting Styles.
+Forge 1.20.1 / Java17. The historical mod/resource identity and runtime filename remain `better_journal_inventory` / `better-journal-inventory-0.1.0.jar`.
 
-Build with `./gradlew verifyFull stageRuntimeJar`. The reobfuscated runtime JAR is `build/libs/better-journal-inventory-0.1.0.jar`. The separately built `better-journal-test-support.jar` contains destructive fixture probes and a client driver; it is never deployed or distributed with the production mod.
+## Native behavior
 
-The journal opens immediately. The equipped Curios backpack supplies the journal's storage grid and the side panel on container screens. Without an equipped backpack, only the hotbar is portable. Pickups fill or merge in the hotbar before entering the backpack. Real menu slots use vanilla click, synchronization and recipe-book paths; there is no custom bag-click prediction protocol. Directly opened backpacks retain their native storage menus.
+The backpack-backed player-inventory overhaul is retired. Minecraft owns all nine hotbar and 27 main-inventory slots, regardless of backpack equipment. Every container keeps its native menu, slots, crafting, click/transfer behavior, Forge views and item packets. Sophisticated Backpacks and Curios own their contents, settings, upgrades, controls and persistence. No player-inventory aliases, appended slots, custom inventory menu, transfer/EMI override, legacy draining, inventory protocol or save format remains.
 
-Container quick transfer is enabled when the menu exposes a complete nine-slot hotbar and either all or none of the 27 player storage slots. Unrecognized layouts show a transfer warning on the bag panel. The journal exposes the entire native bag capacity and item-specific native limits/filters. It grows storage to the available scaled viewport, then paginates; compact tabs and pages never change the player's GUI scale or OS window. Storage identity/capacity revisions invalidate stale menus; server-authored descriptors precede initial extended-slot synchronization, and integer count metadata supplements ordinary item/NBT packets for stack upgrades. Invalid or absent backing cells refuse placement; shift-crafting requires room for the complete output and fills the bag, then the hotbar. EMI's shaped recipes use the same padded 3×3 target convention as its native inventory handler.
+Custom Sort/Stack/Trash Cursor/Undo actions are retired. Use native inventory/backpack controls. Existing twelve-slot Curios policy and Aether consolidation remain pack-owned and unchanged; use Curios' native menu and entry control.
 
-`PortableStorageAccess` is the sole compatibility boundary; Sophisticated Backpacks owns contents and persistence. Player indices 9–35 alias the first 27 cells. Full-bag pickup/gather/count/consumption and Forge vertical/main item-handler views use the complete native capacity. Raw `Inventory.items` remains vanilla-sized for binary compatibility: legacy physical main stacks are drained after capabilities become ready, but unintegrated direct-list readers are a documented compatibility limitation. Cursor, hotbar, equipment and drops retain vanilla item limits.
+## Shared client presentation
 
-The interaction and visual acceptance matrix is in [docs/inventory-acceptance.md](docs/inventory-acceptance.md).
+Native container screens receive common journal exterior decoration and read-only character panels: attributes, Stats/Plan, stance navigation, nutrition/aspects and body/Mend presentation through the existing gameplay APIs. Wide layouts reserve a left margin; compact layouts are collapsed by default and offer RECORD when a safe tab fits, or Ctrl+J. Escape dismisses the record overlay before closing the native screen. The layer does not move the container, its slots or native widgets. EMI receives presentation exclusion bounds only, never a custom recipe handler.
+
+Supported `textures/gui/*.png` draws use private generated textures in a finally-restored container-render scope. Near-neutral pixels alone receive a single global journal palette lookup. Alpha, dimensions and native UV geometry are unchanged; coloured pixels are exact. Item/block atlases, fonts, world/entity textures and tooltips are excluded. Resources with metadata, invalid/missing/oversized images and custom drawing paths fall back to native interiors. Original texture identities/files are never overwritten. Generated resources use a64MiB image budget and are released on resource reload/eviction.
+
+`better_journal_inventory-client.toml` exposes `enabled`; disabling presentation has no server, inventory or save effects. Unrelated title/pause/Create World styling remains.
+
+## Validation and status
+
+Run `./gradlew verifyFull stageRuntimeJar`. The gate includes pure palette/exclusion tests and compiled-production guards rejecting retired inventory/packet machinery and gameplay/storage/network mixin targets. The staged reobfuscated runtime remains under `build/libs/`.
+
+**Work in progress: source-level verification is not runtime or visual acceptance.** The replacement native-inventory fixture driver, focused qualification and fresh Dist candidate are still required before a delivery claim. Do not use old 36/208-row passes as validation of this implementation. Full Debug is deferred by user choice.
+
+## Reference and world safety
+
+The pre-removal source/history, old accounting fixtures, pack harness snapshot and old JAR are preserved at `/home/dev/workspace_artifacts/reviews/inventory-overhaul-retired-20261008/`. That archive is never a build input or dependency. The user reported no-backpack shift-crafting ingredient/output disappearance; the old client coverage missed that path and the actual mechanism was not established. Build413 is superseded/unsafe for important worlds; historical ZIP bytes and evidence remain unchanged.
+
+No automatic migration or repair is performed. Native backpack UUIDs, contents/settings/upgrades and Curios saves are not rewritten. Old overhaul worlds may have empty physical main slots because items are in backpacks; back up first and move items through normal gameplay. Already lost items are not recreated. Do not downgrade after saving with the replacement, and do not use the affected user world for qualification.

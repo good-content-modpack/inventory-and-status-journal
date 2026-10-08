@@ -1,84 +1,26 @@
-# Journal inventory acceptance
+# Native inventory presentation acceptance
 
-Inventory acceptance has four independent results: **server semantics**, **client synchronization**,
-**persistence**, and **manual visual/pointer acceptance**. Passing an internal menu test does not
-certify pixels, hover targeting, or a mouse gesture. Automated mouse movement/clicks are prohibited.
+The backpack-backed overhaul is retired. Historical 36/208-row reports and the old source/test matrices are reference evidence only; they are preserved in `/home/dev/workspace_artifacts/reviews/inventory-overhaul-retired-20261008/` and must not be relabelled new acceptance.
 
-## Automated contracts
+## Required automated qualification (pending)
 
-`./gradlew verifyFull stageRuntimeJar` builds production and the separate fixture-only
-`build/libs/better-journal-test-support.jar`, runs JVM accounting/routing/registration tests, and
-checks test-support exclusion. The support mod is installed only in disposable pack fixtures;
-it must never enter pack `mods/`, production JARs, or release ZIPs.
+A separate native fixture schema/driver must exercise normal client actions/packets and compare independent server/client accounting on disposable fixtures. The first gate is Survival 2x2 shift-crafting without a backpack: repeated recipes, merge, full hotbar with free native main storage, exactly one complete output capacity, completely full destinations, and a remainder recipe; then close/reopen. Only after that succeeds may later native crafting-table/default EMI/recipe-book, chest/furnace/machine, equipped-backpack independence/persistence/filter/upgrade, native Curios/Aether effects and theme-on/off/reload checks proceed.
 
-The pack facade supports `./test.main.kts dist --target journal-inventory` (sentinels) and
-`./test.main.kts debug --target journal-inventory` (full matrix and dedicated persistence).
-Fresh candidates use the authorized `release.main.kts` workflow. Preserve each failed fixture
-and its candidate/support hashes before retrying.
+No custom transfer handler, invented repairs, forced synchronization, pointer synthesis, artificial support workaround or rerun-for-luck is permitted. Preserve failed fixtures/logs and diagnose before changing the immutable candidate. Required archive/hash/audit/cleanup gates remain.
 
-- Stack accounting includes complete stack NBT, counts, physical bag storage once (not inventory
-  aliases), grid, cursor, equipment, native containers, and scenario drops. Result previews are
-  not owned items. Crafting checks explicit recipe deltas, including containers/remainders.
-- Matrix cases cover no bag and basic/copper/iron/gold/diamond/netherite bags, empty/matching/full
-  destinations, capacity limits, repeated crafting, planks/canvas/honey recipes resolved from
-  the loaded recipe manager, and visible-first destinations.
-- Shared operations cover split/merge/place, NBT-distinct stacks, number swap, throw, both drag
-  modes, collect, overflow, replacement, and representative native chest/crafting/furnace menus.
-- The client driver opens with the normal inventory key and dispatches clicks/recipe requests
-  through the normal client game-mode/network path. Correlated snapshots after synchronization
-  compare server and client slot identity, stack NBT/counts and cursor; EMI fill executes the
-  registered public handler rather than merely checking a registration log line.
-- Dedicated reconnect/restart and integrated-server save/reopen checkpoints persist real
-  shift-crafted output merged into existing storage, labeled bag/hotbar stacks, and UUID/NBT.
-  These are separately reported from ordinary world-marker persistence; their pass must be
-  established by the corresponding runtime evidence, not inferred from a successful save.
+Source checks alone do not certify native runtime behavior or visual correctness. Complete Dist on the new unchanged ZIP pair is required for the requested delivery. Full Debug is deferred; human pointer/visual acceptance is independent.
 
-The bag block uses **the complete native capacity, growing to the viewport then paginating**.
-There is no storage scrolling, arbitrary capacity cap, GUI-scale change or OS-window resize.
-All server slot IDs remain stable; off-page positions cannot be hovered/clicked/dragged.
-Page Up/Down navigates storage unless a text editor owns input; Ctrl+Page Up/Down retains
-section navigation. Resize anchors the first visible cell where possible. Only a short-lived
-explicit action intent plus positive authoritative storage changes reveals an off-page destination;
-background updates never navigate pages. Foreign menus use their native player-main face plus surplus slots. Exotic/unsupported menus remain native
-with an explicit warning. No custom portable prediction/action protocol remains.
+## Manual acceptance
 
-## Storage and compatibility requirements
+Use a fresh disposable world and instance; never the affected world. Back up existing saves before upgrade.
 
-`PortableStorageAccess` resolves one captured server binding (schema/UUID/revision/native capacity).
-Stale mutations fail closed. The binding-ready handshake is bounded; normal close handling owns
-cursor/grid cleanup before journal reopening or foreign-menu close. Item/NBT packets remain vanilla;
-full integer bag counts require matching menu/binding/state/slot and item identity. No client-authored
-counts or custom action prediction are accepted. Reads/simulation never initialize bag UUIDs;
-server equip/load readiness does. Native indexed dirty notification and storage-upgrade callbacks
-remain slot-specific. Native contents beyond the former cell72 boundary stay in place, not migrated.
+1. No backpack: normal crafting and repeated result shift-clicks in the native 2x2 inventory. Exact ingredients/output, including main storage when hotbar is full. No loss, duplication, hidden output or unintended drops.
+2. Native crafting table, default EMI and recipe book: fill/shift-craft/return ingredients normally. No custom journal menu should open.
+3. Native chest, furnace and modded machine: all controls/slots/tooltips, pickup/drag/shift/number keys/collection unchanged.
+4. Equipped backpack: player main grid still has27 ordinary slots. Backpack opens through native controls; its filters/upgrades/large stacks and normal save/reopen retain native identity and contents.
+5. Native Curios: existing twelve functional slots, one each; equip/reject/unequip, water/backpack slots and representative consolidated Aether effects. No duplicate equipment block.
+6. Aesthetics: journal frame and supported neutral GUI interiors, preserved coloured machine indicators, legible titles/disabled widgets, native tooltips and carried stacks above decoration. Unsupported renderers may keep native interiors.
+7. Side panels: Stats/Plan, stances, nutrition/aspect tooltips and body/Mend. No duplicate Mend panel; native inputs outside the panel stay native. Compact record is hidden initially, safely toggles/dismisses, and does not alter GUI scale or window dimensions.
+8. Disable client presentation, reopen and reload resources: rendering changes only; inventories, slots, actions and contents remain native.
 
-The Forge player main view exposes hotbar plus full bag; the joined view adds native gear and the
-horizontal view remains native gear. Retained wrappers are sealed on binding changes. Raw public
-`Inventory.items` cannot provide a full bag without breaking vanilla indices: direct-list readers
-remain an explicit integration limitation, while legacy/main raw writes are drained through validated
-insertion and normal overflow drops when capabilities are ready. Native creative remains unchanged.
-Runtime API, native filter/stack-upgrade, pagination and lifecycle coverage must be reported from the
-hashed support manifest/evidence, not inferred from JVM/source-contract tests.
-
-## Human acceptance (exact final candidate required)
-
-Record candidate ZIP and journal JAR hashes, recipe ID, backpack tier/capacity, storage/hotbar
-occupancy, resolution and scenario. Use a disposable world, never a player-owned save.
-Run at **1920×1080 and 1280×720**, with **no bag, basic bag and largest supported bag**.
-
-| Surface | Pointer/visual checks |
-| --- | --- |
-| Journal crafting | Shift-click an actual hovered result; output appears in a reachable cell; one and repeated crafts; empty, matching, partial and full capacity; inputs/remainders correct; close/reopen retains items |
-| Journal storage | Pickup/place, split/merge, number keys, left/right drag, double-click collect; cursor remains above chrome; all storage pages reachable; hidden cells never hit/drag targets; oversized counts readable |
-| EMI and recipe book | Actual fill button, R/U on bag/craft/armor/Curios cells, recipe navigation/return, fill/craft-all using bag-only ingredients beyond cell 27 |
-| Chest/crafting/furnace and Sophisticated storage | Cross-surface dragging and shift transfer, native controls unobscured, no unexpected player-grid duplication, filters/upgrades remain native |
-| Equipment/Curios | Equip/unequip callbacks and effects; backpack replacement mid-menu; old bag contents preserved |
-| Native creative | Palette insertion and native creative behavior; no survival-menu assumptions |
-| Lifecycle | Resize while carrying, reconnect, save/reopen, death dropping bag with contents in a disposable world |
-| Controls | Stats, Plan, Mend, Stances, Sort, Stack, Trash, Undo; readable labels, no overlays hiding results or carried items |
-
-Keep native before/after screenshots **and state evidence**; a screenshot alone does not prove
-an interaction. Capture first incorrect frame and authoritative item counts on failure. Record
-unsupported menu warnings. If the human gate is unavailable, report **visual acceptance pending**,
-not complete inventory signoff. The original build-398 report still requires exact human-pointer
-reproduction unless that case is explicitly observed; an internal regression is not a substitute.
+On any loss/duplication stop, preserve world/log and report exact screen/action/recipe/backpack state. Do not repair/reseed or continue valuable-world testing.
