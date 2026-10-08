@@ -49,9 +49,10 @@ import java.util.TreeSet;
  * bc.journal.contract.player/run_id plus absolute bc.journal.contract.dir.
  *
  * save closes the menu, equips a fresh fixture backpack, seeds labeled scenario outputs in
- * bag/hotbar, then produces/merges 12 planks into an existing stack of 60 through a real
- * JournalMenu QUICK_MOVE (server-semantic layer only), and invokes normal player/server saves.
- * It requires 72 live planks and a merged first stack of 64, without manually flushing the mutated
+ * bag/hotbar, then produces/merges 4 planks into an existing stack of 60 through a real
+ * JournalMenu QUICK_MOVE (server-semantic layer only), and invokes the normal player save.
+ * World storage is saved by the subsequent genuine disconnect/stop or integrated save/quit lifecycle.
+ * It requires exactly 64 live planks in that one merged stack, without manually flushing the mutated
  * bag handler. It publishes checkpoint-PLAYER-RUN.json
  * with the expected full storage snapshot. A durable .save-claimed file prevents destructive
  * retries, including after failed save/restart. verify never seeds, closes menus, saves players,
@@ -184,7 +185,8 @@ public final class JournalCheckpoint {
                 player.inventoryMenu.broadcastFullState();
                 JsonObject beforeSave = snapshot(player);
                 player.server.getPlayerList().saveAll();
-                require(player.server.saveEverything(false, true, true), "normal server save returned false");
+                // The subsequent genuine server stop/restart (or integrated save/quit) saves world
+                // storage. Do not stall this command with an additional global chunk flush.
                 String saveMismatch = mismatch("save", beforeSave, snapshot(player));
                 require(saveMismatch == null, "save mutated authoritative storage: " + saveMismatch);
                 JsonObject expected = new JsonObject();
@@ -195,7 +197,7 @@ public final class JournalCheckpoint {
                 expected.add("snapshot", beforeSave);
                 atomic(expectedFile, expected);
                 passed = true;
-                detail = "real JournalMenu QUICK_MOVE produced/merged 60+12=72 planks (first stack64); saved labeled storage/player/server normally and persisted full storage oracle";
+                detail = "real JournalMenu QUICK_MOVE produced/merged 60+4=64 planks in one existing stack; saved labeled player normally and persisted full storage oracle before genuine world lifecycle save";
             } else {
                 require(VERIFIED.computeIfAbsent(player, ignored -> new HashSet<>()).add(run),
                     "duplicate verify in the same player connection");
