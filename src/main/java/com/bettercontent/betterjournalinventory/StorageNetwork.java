@@ -1,5 +1,6 @@
 package com.bettercontent.betterjournalinventory;
 
+import com.bettercontent.betterjournalinventory.core.OutboundCountSnapshot;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -57,7 +58,8 @@ public final class StorageNetwork {
     public record Count(int slot, ItemStack identity, int quantity) {}
     public record Counts(int menu, StorageBinding binding, int state, List<Count> slots) {}
     private static final Map<AbstractContainerMenu,StorageBinding> READY=new WeakHashMap<>();
-    private static final Map<AbstractContainerMenu,Integer> SENT=new WeakHashMap<>();
+    // Weak menu ownership, detached last outbound snapshot only; never an inventory authority.
+    private static final Map<AbstractContainerMenu,OutboundCountSnapshot<Count>> SENT=new WeakHashMap<>();
     private static final Map<AbstractContainerMenu,String> CONFIG_SENT=new WeakHashMap<>();
     public static void register() {
         JournalUi.CHANNEL.messageBuilder(OpenBinding.class,2,NetworkDirection.PLAY_TO_CLIENT)
@@ -106,14 +108,24 @@ public final class StorageNetwork {
         if(!(StorageTransfers.owner(menu) instanceof ServerPlayer player))return;
         StorageBinding binding=StorageTransfers.binding(menu);
         if(binding==null || !binding.equals(READY.get(menu)) || !binding.equals(PortableStorageAccess.binding(player)))return;
-        int state=menu.getStateId(); if(SENT.getOrDefault(menu,-1)==state)return;
+        int state=menu.getStateId();
         var slots=new ArrayList<Count>();
         for(int i=0;i<menu.slots.size();i++) if(StorageTransfers.bagIndex(menu,player,i)>=0 && StorageTransfers.bagIndex(menu,player,i)<binding.capacity()) {
             ItemStack item=menu.slots.get(i).getItem();
             ItemStack identity=item.copy();if(!identity.isEmpty())identity.setCount(Math.min(identity.getCount(),identity.getMaxStackSize()));
             slots.add(new Count(i,identity,item.getCount()));
         }
-        SENT.put(menu,state);
+        // Correct native click prediction can change real contents without advancing the vanilla
+        // state ID. Compare the complete existing payload before dedup, including binding/config.
+        // ItemStack.copy detaches native tag/serialized capabilities; matches uses native item,
+        // bounded identity count, structural tag and Forge capability compatibility, not equals.
+        // Full native tags can conservatively resend when an item's share tag is unchanged. We
+        // keep the existing writeItem/readItem semantics, never invent capability serialization.
+        var snapshot=OutboundCountSnapshot.capture(binding,CONFIG_SENT.get(menu),state,slots,
+            c->new Count(c.slot(),c.identity().copy(),c.quantity()));
+        if(snapshot.sameAs(SENT.get(menu),Count::slot,Count::quantity,
+            (a,b)->ItemStack.matches(a.identity(),b.identity())))return;
+        SENT.put(menu,snapshot);
         JournalUi.CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new Counts(menu.containerId,binding,state,List.copyOf(slots)));
     }
     private static void writeCounts(Counts p,FriendlyByteBuf b) {
