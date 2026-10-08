@@ -42,6 +42,14 @@ class JournalBindingRoutingTest {
         assertTrue(counts.contains("alias.quantity()!=entry.quantity()"));
         assertTrue(counts.indexOf("physical.putIfAbsent") < counts.indexOf("menu.slots.get(entry.slot()).set(item)"));
     }
+    @Test void nativeEquippedQuickMoveUsesOrdinaryHotbarNotAliasedBagCells() throws Exception {
+        String s=source("SurplusQuickMove");
+        assertTrue(s.contains("getContentsUuid().filter(binding.bagId()::equals)"));
+        assertTrue(s.contains("!player.isCreative() && !player.isSpectator()"));
+        assertTrue(s.contains("target.getSlotIndex()<BagFace.HOTBAR"));
+        assertTrue(s.contains("return move(menu,player,source,ordinaryHotbar)"));
+        assertTrue(s.contains("Math.min(live.getMaxStackSize(),target.getMaxStackSize(live))"));
+    }
     @Test void containerDefaultsParticipateInReobfuscationHierarchy() throws Exception {
         String mixin = source("mixin/InventoryFaceMixin");
         assertTrue(mixin.contains("implements net.minecraft.world.Container"));

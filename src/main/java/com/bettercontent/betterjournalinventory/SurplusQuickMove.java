@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The tiny quick-move delegation for the surplus block (bag slots 27-71),
- * which the host menu's own quick-move does not know about. Everything else
+ * Quick-move delegation for the full native surplus block and native menus
+ * exposing the equipped handler twice through storage and player aliases. Everything else
  * defers to the host menu's vanilla implementation.
  */
 public final class SurplusQuickMove {
@@ -23,6 +23,22 @@ public final class SurplusQuickMove {
         JournalMenus.SurplusAccess access = JournalMenus.surplus(menu);
         int start = access.betterjournalinventory$surplusStart();
         int count = access.betterjournalinventory$surplusCount();
+        StorageBinding binding=StorageTransfers.binding(menu);
+        if(menu instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase<?> nativeMenu
+            && binding!=null && binding.bagId()!=null
+            && nativeMenu.getStorageWrapper().getContentsUuid().filter(binding.bagId()::equals).isPresent()
+            && !player.isCreative() && !player.isSpectator() && StorageTransfers.bagIndex(menu,player,slotId)>=0) {
+            Slot source=menu.getSlot(slotId);
+            if(!source.mayPickup(player))return ItemStack.EMPTY;
+            List<Integer> ordinaryHotbar=new ArrayList<>();
+            for(int i=0;i<menu.slots.size();i++) {
+                Slot target=menu.slots.get(i);
+                if(target.container==player.getInventory() && target.getSlotIndex()>=0 && target.getSlotIndex()<BagFace.HOTBAR)
+                    ordinaryHotbar.add(i);
+            }
+            // Native player-main cells alias this very same bag: never self-insert there.
+            return move(menu,player,source,ordinaryHotbar);
+        }
         if (!SurplusRules.isSurplus(slotId, start, count)) return menu.quickMoveStack(player, slotId);
         Slot source = menu.getSlot(slotId);
         if (!source.mayPickup(player)) return ItemStack.EMPTY;
@@ -57,7 +73,7 @@ public final class SurplusQuickMove {
                     target.setChanged();
                 } else {
                     if (!stored.isEmpty()) continue;
-                    int moved = Math.min(target.getMaxStackSize(live), live.getCount());
+                    int moved = Math.min(Math.min(live.getMaxStackSize(),target.getMaxStackSize(live)), live.getCount());
                     if (moved <= 0) continue;
                     ItemStack placed = live.copy();
                     placed.setCount(moved);
