@@ -836,6 +836,8 @@
     {"id":"client.foreign_emi_refill","layer":"client"},
     {"id":"client.foreign_emi_background","layer":"client"},
     {"id":"client.foreign_emi_failed_fill","layer":"client"},
+    {"id":"client.foreign_grid_return","layer":"client"},
+    {"id":"client.foreign_grid_return_blocked","layer":"client"},
     {"id":"native.capacity.none","layer":"server"},
     {"id":"native.capacity.backpack","layer":"server"},
     {"id":"native.capacity.copper_backpack","layer":"server"},
