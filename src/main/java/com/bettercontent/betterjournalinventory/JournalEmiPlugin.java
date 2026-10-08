@@ -7,6 +7,8 @@ import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.EmiCraftingRecipe;
 import dev.emi.emi.api.recipe.handler.StandardRecipeHandler;
+import dev.emi.emi.api.recipe.handler.EmiCraftContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.MenuType;
 import org.slf4j.Logger;
@@ -36,6 +38,25 @@ public final class JournalEmiPlugin implements EmiPlugin {
     }
 
     static final class JournalRecipeHandler implements StandardRecipeHandler<JournalMenu> {
+        /** Public EMI action entry; inventory/support/tooltips remain side-effect-free queries. */
+        @Override
+        public boolean craft(EmiRecipe recipe, EmiCraftContext<JournalMenu> context) {
+            if (!supportsRecipe(recipe) || !canCraft(recipe, context)
+                || !(context.getScreen() instanceof JournalInventoryScreen journal)
+                || Minecraft.getInstance().player == null
+                || Minecraft.getInstance().player.containerMenu != context.getScreenHandler()) return false;
+            // Use the context screen: the actual action can originate from EMI's recipe screen.
+            // StandardRecipeHandler.craft restores this screen before sending its normal fill request.
+            journal.noteStorageIntent();
+            boolean filled = false;
+            try {
+                filled = StandardRecipeHandler.super.craft(recipe, context);
+                return filled;
+            } finally {
+                if (!filled) journal.clearStorageIntent();
+            }
+        }
+
         @Override
         public boolean supportsRecipe(EmiRecipe recipe) {
             net.minecraft.world.item.crafting.Recipe<?> backing = recipe.getBackingRecipe();

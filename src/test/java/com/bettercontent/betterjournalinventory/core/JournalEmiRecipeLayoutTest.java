@@ -53,7 +53,7 @@ class JournalEmiRecipeLayoutTest {
         assertTrue(source.contains("return getCraftingSlots(menu)"));
         assertTrue(source.contains("for (int i = JournalMenu.CRAFT_START; i < JournalMenu.HOTBAR_START; i++)"));
         assertTrue(source.contains("slots.add(menu.getSlot(i))"));
-        assertFalse(source.contains("boolean craft("), "retain StandardRecipeHandler's pinned transport");
+        assertTrue(source.contains("StandardRecipeHandler.super.craft(recipe, context)"), "delegate to StandardRecipeHandler's pinned transport after intent capture");
         assertFalse(source.contains("sendFillRecipe"));
         assertFalse(source.contains("clientFill("));
     }

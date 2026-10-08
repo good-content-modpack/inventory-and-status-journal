@@ -16,7 +16,43 @@ public final class StorageClientNetwork {
     /** At most one deferred server-authored wire update per pending descriptor, never an inventory authority. */
     private static final java.util.Map<Integer,StorageNetwork.Counts> deferredCounts=new java.util.HashMap<>();
     private static final org.slf4j.Logger LOGGER=org.slf4j.LoggerFactory.getLogger("better_journal_inventory/binding");
+    /** Presentation reference only: never a contents cache or a replacement menu. */
+    private static java.lang.ref.WeakReference<AbstractContainerScreen<?>> storageScreen=new java.lang.ref.WeakReference<>(null);
+    private static int storageScreenMenu=-1;
     private StorageClientNetwork() {}
+    private static AbstractContainerScreen<?> presentationScreen(net.minecraft.client.gui.screens.Screen screen) {
+        if(screen instanceof AbstractContainerScreen<?> container)return container;
+        if(net.minecraftforge.fml.ModList.get().isLoaded("emi")) {
+            // Pinned EMI exposes its actual backing screen publicly, including nested recipe/BOM views.
+            if(screen instanceof dev.emi.emi.screen.RecipeScreen recipe)return recipe.old;
+            if(screen instanceof dev.emi.emi.screen.BoMScreen bom)return bom.old;
+        }
+        return null;
+    }
+    private static AbstractContainerScreen<?> rememberStorageScreen(net.minecraft.client.gui.screens.Screen screen) {
+        var mc=Minecraft.getInstance();
+        var container=presentationScreen(screen);
+        if(mc.player==null || mc.level==null || container==null || container.getMenu()!=mc.player.containerMenu) {
+            storageScreen.clear();storageScreenMenu=-1;return null;
+        }
+        if(storageScreen.get()!=container)storageScreen=new java.lang.ref.WeakReference<>(container);
+        storageScreenMenu=mc.player.containerMenu.containerId;
+        return container;
+    }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void screenOpening(net.minecraftforge.client.event.ScreenEvent.Opening event) {
+        if(!event.isCanceled())rememberStorageScreen(event.getNewScreen());
+    }
+    /** Only called at an actual typed EMI outbound fill; background queries never call this. */
+    public static void noteEmiPacketIntent(int menuId) {
+        var mc=Minecraft.getInstance();
+        if(!mc.isSameThread() || mc.player==null || mc.player.containerMenu.containerId!=menuId)return;
+        rememberStorageScreen(mc.screen);
+        var screen=storageScreen.get();
+        if(screen==null || storageScreenMenu!=menuId || screen.getMenu()!=mc.player.containerMenu)return;
+        if(screen instanceof JournalInventoryScreen)return; // Official owned handler already captured this action.
+        JournalSurfaceChrome.noteStorageIntent(screen);
+    }
     /** Read-only diagnostics: descriptor UUID is not substituted for the actual current Curios UUID. */
     public static String bindingDiagnostic(StorageNetwork.OpenBinding packet) {
         var mc=Minecraft.getInstance();
@@ -56,8 +92,10 @@ public final class StorageClientNetwork {
         return true;
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
-        if(event.phase!=TickEvent.Phase.END || pending.isEmpty())return;
-        var mc=Minecraft.getInstance();if(mc.player==null){pending.clear();waiting.clear();deferredCounts.clear();return;}
+        if(event.phase!=TickEvent.Phase.END)return;
+        var mc=Minecraft.getInstance();rememberStorageScreen(mc.screen);
+        if(mc.player==null){pending.clear();waiting.clear();deferredCounts.clear();return;}
+        if(pending.isEmpty())return;
         var iterator=pending.entrySet().iterator();
         while(iterator.hasNext()) {
             var packet=iterator.next().getValue();
@@ -100,8 +138,9 @@ public final class StorageClientNetwork {
             ItemStack item=entry.identity().copy();if(!item.isEmpty())item.setCount(entry.quantity());
             menu.slots.get(entry.slot()).set(item);
         }
-        if(mc.screen instanceof JournalInventoryScreen journal)journal.authoritativeStorageChanged();
-        else if(mc.screen instanceof AbstractContainerScreen<?> nativeScreen)JournalSurfaceChrome.authoritativeStorageChanged(nativeScreen);
+        var screen=rememberStorageScreen(mc.screen);
+        if(screen instanceof JournalInventoryScreen journal)journal.authoritativeStorageChanged();
+        else if(screen!=null)JournalSurfaceChrome.authoritativeStorageChanged(screen);
     }
     public static void noteIntent(int menuId) {
         var mc=Minecraft.getInstance();if(mc.player==null || mc.player.containerMenu.containerId!=menuId)return;

@@ -6,6 +6,6 @@
   "refmap": "better_journal_inventory.refmap.json",
   "mixins": ["MenuSlotAdder", "StorageExtraSlotAppender", "CraftingGridInvoker", "InventoryFaceMixin", "InventoryFaceSlotMixin", "PlayerForgeCapabilityMixin",
     "NativeEquippedOpenSyncMixin", "AbstractContainerMenuSurplusMixin", "StorageMenuJournalMixin", "StorageSlotWireMixin", "StorageContentWireMixin"],
-  "client": ["SlotPositionAccessor", "EditBoxStyleAccessor", "ClientInstallMixin", "JournalDirtBackgroundMixin", "JournalListBackgroundMixin", "CreateWorldTabBarMixin", "CreateWorldTabButtonMixin", "JournalButtonTextMixin", "ContainerScreenPagingMixin", "StorageIntentMixin", "StorageEmiIntentMixin", "StoragePredictionWireMixin", "StorageCountTextMixin"],
+  "client": ["SlotPositionAccessor", "EditBoxStyleAccessor", "ClientInstallMixin", "JournalDirtBackgroundMixin", "JournalListBackgroundMixin", "CreateWorldTabBarMixin", "CreateWorldTabButtonMixin", "JournalButtonTextMixin", "ContainerScreenPagingMixin", "StorageIntentMixin", "StorageEmiPacketIntentMixin", "StoragePredictionWireMixin", "StorageCountTextMixin"],
   "injectors": {"defaultRequire": 1}
 }
