@@ -11,12 +11,20 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Direction;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.items.ItemHandlerHelper;
+import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackStorage;
+import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
+import net.p3pp3rf1y.sophisticatedcore.settings.memory.MemorySettingsCategory;
+import net.p3pp3rf1y.sophisticatedcore.upgrades.stack.StackUpgradeItem;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.inventory.ClickType;
@@ -48,8 +56,9 @@ import java.util.TreeSet;
  * Command: journalcheckpoint PLAYER RUN save|verify. Requires permission 4 and exact JVM
  * bc.journal.contract.player/run_id plus absolute bc.journal.contract.dir.
  *
- * save closes the menu, equips a fresh fixture backpack, seeds labeled scenario outputs in
- * bag/hotbar, then produces/merges 4 planks into an existing stack of 60 through a real
+ * save closes the menu, equips a fresh native netherite120 fixture backpack with one legal
+ * Omega upgrade, tagged off-face300/MAX counts and an empty NBT-sensitive memory-filter cell,
+ * then produces/merges 4 planks into an existing stack of 60 through a real
  * JournalMenu QUICK_MOVE (server-semantic layer only), and invokes the normal player save.
  * World storage is saved by the subsequent genuine disconnect/stop or integrated save/quit lifecycle.
  * It requires exactly 64 live planks in that one merged stack, without manually flushing the mutated
@@ -58,7 +67,9 @@ import java.util.TreeSet;
  * retries, including after failed save/restart. verify never seeds, closes menus, saves players,
  * repairs UUIDs, or otherwise changes storage. It compares counts, complete serialized stack
  * NBT (including ForgeCaps), worn/cosmetic Curios, bag UUID, bag slots and upgrades, and every
- * physical inventory slot. One verify per connection permits reconnect then restart checks
+ * physical inventory slot, native settings and serialized upgrade metadata. After exact
+ * comparison, fresh UP/main129 Forge getters must independently match native cells/limits/filter
+ * without mutating storage. One verify per connection permits reconnect then restart checks
  * against the SAME expected checkpoint. A repeated verify in the same connection is rejected.
  *
  * Each accepted/failed command logs exactly one journal-checkpoint-report JSON object with
@@ -217,8 +228,9 @@ public final class JournalCheckpoint {
                 atomic(directory.resolve("checkpoint-observed-" + name + "-" + run + "-" + System.nanoTime() + ".json"), observed);
                 String mismatch = mismatch("storage", expected.get("snapshot"), actual);
                 require(mismatch == null, mismatch == null ? "" : mismatch);
+                observeFreshMain(player, directory, name, run);
                 passed = true;
-                detail = "persisted full storage matched after reconnect/restart: bag UUID, inventory/Curios/bag counts and complete stack NBT/capabilities";
+                detail = "persisted native120/Omega storage, settings and upgrades matched; fresh Forge UP/main129 getters matched full counts/NBT/filter/limits without mutation";
             }
         } catch (Exception failure) {
             detail = failure.getClass().getSimpleName() + ": " + failure.getMessage();
@@ -243,20 +255,84 @@ public final class JournalCheckpoint {
         var curios = CuriosApi.getCuriosInventory(player).resolve().orElseThrow();
         var worn = curios.getStacksHandler("better_backpack").orElseThrow().getStacks();
         require(worn.getSlots() > 0, "fixture backpack Curios slot unavailable");
-        worn.setStackInSlot(0, tagged("sophisticatedbackpacks:backpack", 1, run, "equipped-bag"));
+        worn.setStackInSlot(0, tagged("sophisticatedbackpacks:netherite_backpack", 1, run, "equipped-bag"));
         // Initialize the fixture UUID through the public production binding only during save.
         com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(player);
         JournalBagContainer.handler(player).orElseThrow();
         var bag = FixtureBackpack.equipped(player).orElseThrow();
-        require(bag.slots().getSlots() >= 3, "fixture bag too small");
+        require(bag.slots().getSlots() == 120, "pinned netherite capacity must be exactly120");
+        installOmega(player, bag);
+        MemorySettingsCategory memory = bag.wrapper().getSettingsHandler().getTypeCategory(MemorySettingsCategory.class);
+        require(memory != null, "native memory settings absent");
+        ItemStack accepted = filterTemplate(run);
+        ItemStack rejected = tagged("minecraft:amethyst_shard", 1, run, "memory-rejected");
+        memory.setIgnoreNbt(false);
+        memory.setFilter(118, accepted);
+        require(memory.isSlotSelected(118) && memory.matchesFilter(118, accepted)
+            && !memory.matchesFilter(118, rejected), "native NBT-sensitive memory filter setup failed");
         for (int index = 0; index < bag.slots().getSlots(); index++) bag.slots().setStackInSlot(index, ItemStack.EMPTY);
         for (int index = 0; index < 9; index++) player.getInventory().setItem(index, ItemStack.EMPTY);
         bag.slots().setStackInSlot(0, tagged("minecraft:oak_planks", 17, run, "bag-first"));
         bag.slots().setStackInSlot(1, tagged("minecraft:glass_bottle", 11, run, "bag-second"));
-        bag.slots().setStackInSlot(bag.slots().getSlots() - 1, tagged("minecraft:bowl", 5, run, "bag-last"));
+        bag.slots().setStackInSlot(117, tagged("minecraft:bowl", 5, run, "bag-bowl"));
+        var access = com.bettercontent.betterjournalinventory.PortableStorageAccess.resolve(player,
+            com.bettercontent.betterjournalinventory.PortableStorageAccess.binding(player)).orElseThrow();
+        ItemStack offFace = tagged("minecraft:torch", 300, run, "bag-off-face300");
+        ItemStack maximum = tagged("minecraft:cobblestone", Integer.MAX_VALUE, run, "bag-last-max");
+        require(bag.slots().getStackLimit(27, offFace) == Integer.MAX_VALUE
+            && bag.slots().getStackLimit(119, maximum) == Integer.MAX_VALUE, "native Omega seed limits differ");
+        require(access.insert(27, offFace.copy(), false).isEmpty(), "native300 seed remainder");
+        require(access.insert(119, maximum.copy(), false).isEmpty(), "native MAX seed remainder");
+        require(stack(offFace).equals(stack(bag.slots().getStackInSlot(27)))
+            && stack(maximum).equals(stack(bag.slots().getStackInSlot(119))), "native oversized seed count/full NBT differs");
+        require(bag.slots().getStackInSlot(118).isEmpty() && bag.slots().isItemValid(118, accepted, player)
+            && !bag.slots().isItemValid(118, rejected, player), "empty native NBT filter must remain active");
         player.getInventory().setItem(0, tagged("minecraft:honey_block", 3, run, "hotbar-first"));
         player.getInventory().setItem(8, tagged("minecraft:bucket", 1, run, "hotbar-last"));
         craftMergedOutput(player, bag);
+    }
+
+    private static ItemStack filterTemplate(String run) {
+        return tagged("minecraft:amethyst_shard", 1, run, "memory-accepted");
+    }
+
+    private static void installOmega(ServerPlayer player, FixtureBackpack.Access bag) {
+        ItemStack upgrade = new ItemStack(JournalContract.item("sophisticatedbackpacks:stack_upgrade_omega_tier"));
+        require(upgrade.getItem() instanceof StackUpgradeItem, "native Omega item type differs");
+        var allowed = ((StackUpgradeItem) upgrade.getItem()).canAddUpgradeTo(bag.wrapper(), upgrade, false, false);
+        require(allowed.isSuccessful(), "native Omega is illegal: " + allowed.getErrorMessage());
+        var upgrades = bag.wrapper().getUpgradeHandler();
+        int size = upgrades.getSlots(), target = -1;
+        for (int slot = 0; slot < size; slot++) {
+            require(upgrades.getStackInSlot(slot).isEmpty(), "fresh bag already has an upgrade");
+            if (target < 0 && upgrades.isItemValid(slot, upgrade)) target = slot;
+        }
+        require(target >= 0, "native Omega has no legal upgrade cell");
+        var binding = com.bettercontent.betterjournalinventory.PortableStorageAccess.binding(player);
+        ItemStack upgradeBefore = upgrade.copy();
+        ItemStack expected = bag.stack().copy();
+        require(expected.hasTag() && expected.getTag().contains("renderInfo", Tag.TAG_COMPOUND), "native render envelope absent");
+        CompoundTag render = expected.getTag().getCompound("renderInfo");
+        require(render.contains("upgradeItems", Tag.TAG_LIST), "native upgrade icons absent");
+        ListTag icons = render.getList("upgradeItems", Tag.TAG_COMPOUND).copy();
+        require(icons.size() == size, "native icon cardinality differs");
+        for (int slot = 0; slot < size; slot++) require(icons.getCompound(slot).getString("id").equals("minecraft:air"),
+            "fresh bag has a rendered upgrade");
+        icons.set(target, ItemHandlerHelper.copyStackWithSize(upgradeBefore, 1).save(new CompoundTag()));
+        render.put("upgradeItems", icons); // Prediction on a detached copy; never repair the native envelope.
+        require(upgrades.insertItem(target, upgrade, false).isEmpty(), "native Omega insertion remainder");
+        require(stack(upgradeBefore).equals(stack(upgrades.getStackInSlot(target))), "installed Omega differs");
+        CompoundTag serialized = upgrades.serializeNBT().copy();
+        ListTag records = serialized.getList("Items", Tag.TAG_COMPOUND);
+        CompoundTag record = upgradeBefore.save(new CompoundTag()); record.putInt("Slot", target);
+        require(serialized.getInt("Size") == size && records.size() == 1 && records.getCompound(0).equals(record),
+            "native Omega serialized Size/Slot/count/NBT differs");
+        require(stack(expected).equals(stack(bag.stack())), "Omega changed more than the predicted native icon");
+        require(binding.equals(com.bettercontent.betterjournalinventory.PortableStorageAccess.binding(player))
+            && upgrades.getSlots() == size, "Omega changed native UUID/capacity/revision/upgrade cells");
+        require(upgrades.getTypeWrappers(StackUpgradeItem.TYPE).size() == 1
+            && StackUpgradeItem.getInventorySlotLimit(bag.wrapper()) == Integer.MAX_VALUE,
+            "native Omega wrapper/limit inactive");
     }
 
     private static void craftMergedOutput(ServerPlayer player, FixtureBackpack.Access bag) {
@@ -314,7 +390,32 @@ public final class JournalCheckpoint {
         return stack;
     }
 
+    private static CompoundTag existingContents(java.util.UUID id) {
+        // Public SavedData serialization only: no getOrCreate root or dirty/save-inventory callback.
+        SavedData savedData = BackpackStorage.get();
+        CompoundTag saved = savedData.save(new CompoundTag()).copy();
+        require(saved.contains("backpackContents", Tag.TAG_LIST), "native contents registry absent");
+        CompoundTag found = null;
+        for (Tag entry : saved.getList("backpackContents", Tag.TAG_COMPOUND)) {
+            CompoundTag record = (CompoundTag) entry;
+            require(record.hasUUID("uuid"), "native contents record has no typed UUID");
+            if (!id.equals(record.getUUID("uuid"))) continue;
+            require(found == null && record.contains("contents", Tag.TAG_COMPOUND), "duplicate/malformed native owner root");
+            found = record.getCompound("contents").copy();
+        }
+        require(found != null && found.contains(IStorageWrapper.SETTINGS_TAG, Tag.TAG_COMPOUND),
+            "persisted native owner/settings root missing");
+        return found;
+    }
+
     private static JsonObject snapshot(ServerPlayer player) {
+        // Check persisted owner presence BEFORE any inventory/default facade getter can load a cache.
+        var owner = CuriosApi.getCuriosInventory(player).resolve().orElseThrow()
+            .getStacksHandler("better_backpack").orElseThrow().getStacks().getStackInSlot(0);
+        var ownerWrapper = owner.getCapability(net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper.getCapabilityInstance())
+            .resolve().orElseThrow();
+        var persistedId = ownerWrapper.getContentsUuid().orElseThrow(() -> new IllegalStateException("persisted bag UUID missing"));
+        CompoundTag nativeContents = existingContents(persistedId);
         JsonObject storage = new JsonObject();
         JsonArray inventory = new JsonArray();
         for (int index = 0; index < player.getInventory().getContainerSize(); index++)
@@ -345,8 +446,66 @@ public final class JournalCheckpoint {
         bag.add("stack", stack(equipped));
         bag.add("slots", stacks(wrapper.getInventoryHandler()));
         bag.add("upgrades", stacks(wrapper.getUpgradeHandler()));
+        bag.addProperty("settings_nbt", canonical(nativeContents.getCompound(IStorageWrapper.SETTINGS_TAG)));
+        bag.addProperty("upgrade_handler_nbt", canonical(wrapper.getUpgradeHandler().serializeNBT().copy()));
+        require(persistedId.equals(wrapper.getContentsUuid().orElseThrow()), "native UUID changed during observation");
         storage.add("bag", bag);
         return storage;
+    }
+
+    private static void observeFreshMain(ServerPlayer player, Path directory, String name, String run) throws Exception {
+        JsonObject before = snapshot(player);
+        var bag = FixtureBackpack.equipped(player).orElseThrow();
+        CompoundTag rootBefore = existingContents(bag.id());
+        JsonObject observation = new JsonObject();
+        observation.addProperty("schema", "bc.journal.checkpoint.forge.v1");
+        observation.addProperty("run_id", run); observation.addProperty("player", name);
+        observation.addProperty("player_uuid", player.getUUID().toString());
+        observation.addProperty("bag_uuid", bag.id().toString());
+        observation.add("native_before", before);
+        try {
+            // Fresh query on this joined player; no retained view, manual bridge refresh or initialization.
+            IItemHandler main = player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP)
+                .orElseThrow(() -> new IllegalStateException("fresh Forge UP/main capability missing"));
+            observation.addProperty("slots", main.getSlots());
+            require(bag.slots().getSlots() == 120 && main.getSlots() == 129, "fresh UP/main must expose9+120 cells");
+            JsonArray cells = new JsonArray(), limits = new JsonArray();
+            observation.add("cells", cells); observation.add("limits", limits);
+            for (int slot = 0; slot < 129; slot++) {
+                ItemStack independentlyRead = slot < 9 ? player.getInventory().items.get(slot) : bag.slots().getStackInSlot(slot - 9);
+                JsonObject observed = stack(main.getStackInSlot(slot)); cells.add(observed);
+                require(stack(independentlyRead).equals(observed), "fresh Forge count/NBT mapping differs at " + slot);
+                int limit = main.getSlotLimit(slot); limits.add(limit);
+                int expectedLimit = slot < 9 ? 64 : bag.slots().getSlotLimit(slot - 9);
+                require(limit == expectedLimit, "fresh Forge native limit differs at " + slot);
+            }
+            require(main.getSlotLimit(36) == Integer.MAX_VALUE && main.getSlotLimit(128) == Integer.MAX_VALUE,
+                "fresh Forge clamped Omega off-face limits");
+            ItemStack accepted = filterTemplate(run), rejected = tagged("minecraft:amethyst_shard", 1, run, "memory-rejected");
+            boolean nativeAccepted = bag.slots().isItemValid(118, accepted, player);
+            boolean nativeRejected = bag.slots().isItemValid(118, rejected, player);
+            boolean forgeAccepted = main.isItemValid(127, accepted), forgeRejected = main.isItemValid(127, rejected);
+            observation.addProperty("native_filter_accepted", nativeAccepted); observation.addProperty("native_filter_rejected", nativeRejected);
+            observation.addProperty("filter_accepted", forgeAccepted); observation.addProperty("filter_rejected", forgeRejected);
+            require(nativeAccepted && !nativeRejected && forgeAccepted && !forgeRejected, "persisted native/Forge NBT filter differs");
+            boolean invalidEmpty = main.getStackInSlot(129).isEmpty(), invalidValid = main.isItemValid(129, accepted);
+            int invalidLimit = main.getSlotLimit(129);
+            observation.addProperty("invalid_bound_empty", invalidEmpty); observation.addProperty("invalid_bound_limit", invalidLimit);
+            observation.addProperty("invalid_bound_valid", invalidValid);
+            require(invalidEmpty && invalidLimit == 0 && !invalidValid, "fresh Forge invalid bound accessible");
+            JsonObject after = snapshot(player);
+            observation.add("native_after", after);
+            observation.addProperty("native_root_unchanged", rootBefore.equals(existingContents(bag.id())));
+            require(before.equals(after) && observation.get("native_root_unchanged").getAsBoolean(),
+                "fresh Forge getters mutated native counts/NBT/settings/UUID");
+            observation.addProperty("status", "passed");
+        } catch (Exception failure) {
+            observation.addProperty("status", "failed");
+            observation.addProperty("detail", failure.getClass().getSimpleName() + ": " + failure.getMessage());
+            throw failure;
+        } finally {
+            atomic(directory.resolve("checkpoint-forge-observed-" + name + "-" + run + "-" + System.nanoTime() + ".json"), observation);
+        }
     }
 
     private static JsonArray stacks(IItemHandler handler) {
