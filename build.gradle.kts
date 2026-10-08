@@ -117,7 +117,29 @@ val stageRuntimeJar by tasks.registering(Copy::class) {
     into(layout.buildDirectory.dir("libs"))
     rename { "better-journal-inventory-0.1.0.jar" }
 }
+val verifyRuntimeMappings by tasks.registering {
+    dependsOn(tasks.named("reobfJar"))
+    doLast {
+        val descriptors = setOf("(ILnet/minecraft/world/item/ItemStack;)Z", "(Lnet/minecraft/world/item/Item;)I", "(Ljava/util/Set;)Z", "(Ljava/util/function/Predicate;)Z")
+        val seen = mutableSetOf<String>()
+        ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
+            val entry = jar.getEntry("com/bettercontent/betterjournalinventory/mixin/InventoryFaceMixin.class")
+            jar.getInputStream(entry).use { input ->
+                ClassReader(input).accept(object : ClassVisitor(Opcodes.ASM9) {
+                    override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): MethodVisitor? {
+                        if (descriptor in descriptors) {
+                            require(name != null && name.startsWith("m_") && name.endsWith("_")) { "Unmapped Container default override: $name$descriptor" }
+                            seen.add(descriptor!!)
+                        }
+                        return null
+                    }
+                }, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+            }
+        }
+        require(seen == descriptors) { "Missing mapped full-storage Container overrides: ${descriptors - seen}" }
+    }
+}
 tasks.register("verifyFast") { dependsOn(tasks.named("compileJava"), tasks.named("processResources")) }
 tasks.named<Test>("test") { useJUnitPlatform() }
-tasks.register("verifyFull") { dependsOn(tasks.named("verifyFast"), tasks.named("test"), tasks.named("reobfJar"), verifyTestSupportIsolation, tasks.named("reobfTestSupportJar")) }
+tasks.register("verifyFull") { dependsOn(tasks.named("verifyFast"), tasks.named("test"), tasks.named("reobfJar"), verifyTestSupportIsolation, verifyRuntimeMappings, tasks.named("reobfTestSupportJar")) }
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

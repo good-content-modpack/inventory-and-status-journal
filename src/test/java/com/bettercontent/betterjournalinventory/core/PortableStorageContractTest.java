@@ -146,7 +146,7 @@ class PortableStorageContractTest {
         String mixin = Files.readString(sources().resolve("mixin/PlayerForgeCapabilityMixin.java"));
         assertTrue(mixin.contains("@Mixin(Player.class)"));
         assertTrue(mixin.contains("capability != ForgeCapabilities.ITEM_HANDLER"));
-        assertTrue(mixin.contains("facing.getAxis().isVertical()) return"));
+        assertTrue(mixin.contains("facing.getAxis().isHorizontal()) return"));
         assertTrue(mixin.contains("journalMainCapability.invalidate()"));
         assertFalse(mixin.contains("AttachCapabilities" + "Event"));
         String handler = Files.readString(sources().resolve("PortablePlayerItemHandler.java"));

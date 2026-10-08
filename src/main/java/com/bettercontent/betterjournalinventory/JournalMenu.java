@@ -64,7 +64,7 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
         EquipmentSlot[] armor = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         for (int i = 0; i < armor.length; i++) {
             EquipmentSlot equipment = armor[i];
-            this.addSlot(new Slot(inventory, 36 + (equipment.getIndex() - 2), 0, 0) {
+            this.addSlot(new Slot(inventory, 36 + equipment.getIndex(), 0, 0) {
                 @Override public boolean mayPlace(ItemStack stack) { return stack.canEquip(equipment, inventory.player); }
                 @Override public int getMaxStackSize() { return 1; }
             });
@@ -166,10 +166,12 @@ public class JournalMenu extends RecipeBookMenu<CraftingContainer> {
     }
 
     @Override public boolean stillValid(Player player) {
-        return player==owner && player.isAlive() && !player.isRemoved() && binding.equals(PortableStorageAccess.binding(player));
+        // The END lifecycle owns the normal close/reopen on rebinding. Letting vanilla
+        // close first would lose the journal reopen intent. All actions reject stale bindings.
+        return player==owner && player.isAlive() && !player.isRemoved();
     }
     @Override public void handlePlacement(boolean all, net.minecraft.world.item.crafting.Recipe<?> recipe, net.minecraft.server.level.ServerPlayer player) {
-        if(stillValid(player))super.handlePlacement(all,recipe,player);
+        if(stillValid(player) && binding.equals(PortableStorageAccess.binding(player)))super.handlePlacement(all,recipe,player);
     }
 
     // ---- recipe book contract ----

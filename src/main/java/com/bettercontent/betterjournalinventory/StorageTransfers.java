@@ -18,17 +18,35 @@ public final class StorageTransfers {
         if (slotId < 0 || slotId >= menu.slots.size()) return -1;
         if (menu instanceof JournalMenu journal)
             return slotId >= journal.bagStart() && slotId < journal.bagStart()+journal.bagCount() ? slotId-journal.bagStart() : -1;
+        Slot slot=menu.slots.get(slotId);
+        if (menu instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase<?> nativeMenu
+            && slot instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageInventorySlot nativeSlot) {
+            StorageBinding binding=binding(menu);
+            int index=slot.getSlotIndex();
+            // Existing native cells are aliases only when their actual handler is the live equipped bag.
+            // Upgrade/settings slots, another bag with the same dimensions, and stale generations fail closed.
+            if (owner==null || binding==null || binding.bagId()==null || index<0 || index>=binding.capacity()
+                || !nativeMenu.realInventorySlots.contains(slot)
+                || nativeMenu.getStorageWrapper().getContentsUuid().filter(binding.bagId()::equals).isEmpty()) return -1;
+            var handler=PortableStorageAccess.resolve(owner,binding).flatMap(PortableStorageAccess::handler);
+            return handler.filter(h -> h==nativeSlot.getItemHandler()
+                && h==nativeMenu.getStorageWrapper().getInventoryHandler()).isPresent() ? index : -1;
+        }
         var extras = JournalMenus.surplus(menu);
         int start=extras.betterjournalinventory$surplusStart();
         if (start>=0 && slotId>=start && slotId<start+extras.betterjournalinventory$surplusCount())
             return extras.betterjournalinventory$surplusBagStart()+slotId-start;
-        Slot slot=menu.slots.get(slotId);
-        return slot.container == owner.getInventory() && slot.getSlotIndex()>=9 && slot.getSlotIndex()<36 ? slot.getSlotIndex()-9 : -1;
+        return owner!=null && slot.container == owner.getInventory() && slot.getSlotIndex()>=9 && slot.getSlotIndex()<36 ? slot.getSlotIndex()-9 : -1;
     }
     public static boolean move(AbstractContainerMenu menu, Player owner, ItemStack input, int start, int end, boolean reverse) {
         if (input.isEmpty()) return false;
         StorageBinding binding=binding(menu);
         var storage=binding == null ? java.util.Optional.<PortableStorageAccess>empty() : PortableStorageAccess.resolve(owner,binding);
+        // A native menu may expose the equipped handler both as storage and as player aliases.
+        // Moving a live bag source into that same handler is not a transfer (even to another alias).
+        boolean sourceInBag=false;
+        if(storage.isPresent())for(int i=0;i<storage.get().capacity();i++)
+            if(storage.get().item(i)==input){sourceInBag=true;break;}
         int before=input.getCount();
         for (int pass=0;pass<2 && !input.isEmpty();pass++) {
             for (int offset=0;offset<end-start && !input.isEmpty();offset++) {
@@ -39,7 +57,7 @@ public final class StorageTransfers {
                 if (pass==1 && !current.isEmpty()) continue;
                 int b=bagIndex(menu,owner,id);
                 if (b>=0) {
-                    if (storage.isEmpty()) continue;
+                    if (storage.isEmpty() || sourceInBag) continue;
                     ItemStack remainder=storage.get().insert(b,input.copy(),false);
                     input.setCount(remainder.getCount());
                 } else {

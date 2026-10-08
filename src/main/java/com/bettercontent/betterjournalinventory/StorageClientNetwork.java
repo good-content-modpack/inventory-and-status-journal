@@ -61,9 +61,14 @@ public final class StorageClientNetwork {
         if(menu.containerId!=packet.menu() || !packet.binding().equals(StorageTransfers.binding(menu))
             || menu.getStateId()!=packet.state())return;
         var access=PortableStorageAccess.resolve(mc.player,packet.binding());if(access.isEmpty())return;
+        var ids=new java.util.HashSet<Integer>();
+        var physical=new java.util.HashMap<Integer,StorageNetwork.Count>();
         for(var entry:packet.slots()) {
+            if(entry.slot()<0 || entry.slot()>=menu.slots.size() || !ids.add(entry.slot()))return;
             int b=StorageTransfers.bagIndex(menu,mc.player,entry.slot());
             if(b<0 || b>=access.get().capacity() || entry.quantity()>access.get().limit(b,entry.identity()))return;
+            var alias=physical.putIfAbsent(b,entry);
+            if(alias!=null && (alias.quantity()!=entry.quantity() || !ItemStack.isSameItemSameTags(alias.identity(),entry.identity())))return;
             ItemStack current=menu.slots.get(entry.slot()).getItem();
             if(!ItemStack.isSameItemSameTags(current,entry.identity()) && !(current.isEmpty() && entry.identity().isEmpty()))return;
         }

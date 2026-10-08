@@ -114,11 +114,16 @@ public final class StorageNetwork {
     }
     private static Counts readCounts(FriendlyByteBuf b) {
         int menu=b.readVarInt();StorageBinding binding=StorageBinding.read(b);int state=b.readVarInt(),n=b.readVarInt();
-        if(n<0 || n>binding.capacity())throw new IllegalArgumentException("invalid count metadata length");
+        // One pair per exact menu ID, not per unique bag index: a same-bag native menu can expose
+        // all N native cells AND the existing 27 player-main aliases. Never allocate from capacity alone.
+        if(n<0 || (long)n>(long)binding.capacity()+27L || n>b.readableBytes()/3)
+            throw new IllegalArgumentException("invalid count metadata length");
         var slots=new ArrayList<Count>(n);
+        var seen=new java.util.HashSet<Integer>();
         for(int i=0;i<n;i++){
             int slot=b.readVarInt();ItemStack item=b.readItem();int count=b.readVarInt();
-            if(slot<0 || count<0 || (item.isEmpty() && count!=0))throw new IllegalArgumentException("invalid native count metadata");
+            if(slot<0 || !seen.add(slot) || count<0 || (item.isEmpty() && count!=0))
+                throw new IllegalArgumentException("invalid or duplicate native count metadata slot");
             slots.add(new Count(slot,item,count));
         }
         return new Counts(menu,binding,state,List.copyOf(slots));

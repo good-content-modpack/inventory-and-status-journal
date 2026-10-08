@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@link BagFace} (mixin classes may not reference nested mixin-package types).
  */
 @Mixin(Inventory.class)
-public abstract class InventoryFaceMixin {
+public abstract class InventoryFaceMixin implements net.minecraft.world.Container {
     @Shadow public NonNullList<ItemStack> items;
     @Shadow public Player player;
 
@@ -57,7 +57,7 @@ public abstract class InventoryFaceMixin {
     }
 
     /** Overrides the {@code Container} default so vanilla slots respect bag filters. */
-    public boolean canPlaceItem(int index, ItemStack stack) {
+    @Override public boolean canPlaceItem(int index, ItemStack stack) {
         Boolean valid = BagFaceBinding.faceValid(player, index, stack);
         return valid == null || valid;
     }
@@ -121,9 +121,9 @@ public abstract class InventoryFaceMixin {
     }
 
     // Container defaults otherwise count only the 27-slot alias window.
-    public int countItem(net.minecraft.world.item.Item item) { return BagFaceBinding.count(player, s -> s.is(item)); }
-    public boolean hasAnyOf(java.util.Set<net.minecraft.world.item.Item> items) { return hasAnyMatching(s -> items.contains(s.getItem())); }
-    public boolean hasAnyMatching(java.util.function.Predicate<ItemStack> predicate) {
+    @Override public int countItem(net.minecraft.world.item.Item item) { return BagFaceBinding.count(player, s -> s.is(item)); }
+    @Override public boolean hasAnyOf(java.util.Set<net.minecraft.world.item.Item> items) { return hasAnyMatching(s -> items.contains(s.getItem())); }
+    @Override public boolean hasAnyMatching(java.util.function.Predicate<ItemStack> predicate) {
         return BagFaceBinding.count(player, s -> !s.isEmpty() && predicate.test(s)) > 0;
     }
 

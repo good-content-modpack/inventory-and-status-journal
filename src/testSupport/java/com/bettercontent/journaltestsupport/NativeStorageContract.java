@@ -7,6 +7,7 @@ import com.bettercontent.betterjournalinventory.StorageBinding;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ResultSlot;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.ItemHandlerHelper;
 import net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
@@ -87,8 +89,8 @@ public final class NativeStorageContract {
             restore(player.getInventory().offhand, offhand);
             player.getInventory().setChanged();
             PortableStorageAccess.ensureInitialized(player);
-            // Trigger normal Forge override invalidation/recreation, not fixture-only capability injection.
-            player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.NORTH);
+            // Native Player routes vertical to main, horizontal to gear (Forge 47.4.22).
+            player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP);
         }
     }
     private static List<ItemStack> copies(List<ItemStack> source) {
@@ -117,8 +119,8 @@ public final class NativeStorageContract {
         ItemStack stack = tier.equals("none") ? ItemStack.EMPTY : new ItemStack(JournalContract.item("sophisticatedbackpacks:" + tier));
         worn.setStackInSlot(0, stack);
         if (initialize) PortableStorageAccess.ensureInitialized(player);
-        // Query only the existing native override. No duplicate capability or fake handler attached.
-        player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.NORTH);
+        // Query only the existing native vertical-main override, never attach a fake handler.
+        player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP);
         return stack;
     }
     private static FixtureBackpack.Access nativeBag(ServerPlayer player) {
@@ -183,7 +185,7 @@ public final class NativeStorageContract {
             require(binding.capacity() == 0 && binding.bagId() == null && PortableStorageAccess.resolve(player, binding).isEmpty(), "NoBag binding not empty");
             var container = new JournalBagContainer(player, binding);
             require(container.getContainerSize() == 0 && container.getItem(0).isEmpty() && container.slotLimit(0) == 0, "NoBag container exposed storage");
-            require(capability(player, Direction.NORTH).getSlots() == 9 && capability(player, null).getSlots() == 14, "NoBag Forge shape incorrect");
+            require(capability(player, Direction.UP).getSlots() == 9 && capability(player, null).getSlots() == 14, "NoBag Forge shape incorrect");
             return;
         }
         var nativeBag = nativeBag(player); var facade = access(player); int nativeSlots = ((BackpackItem)bagStack.getItem()).getNumberOfSlots();
@@ -193,8 +195,14 @@ public final class NativeStorageContract {
         ItemStack input = marked(id, 7); var expected = ledger(player, input);
         ItemStack remainder = facade.insert(nativeSlots - 1, input, false); same(ItemStack.EMPTY, remainder, "last native cell insert remainder");
         same(input, nativeBag.slots().getStackInSlot(nativeSlots - 1), "last native cell contents");
-        require(player.getInventory().contains(input) && player.getInventory().hasAnyMatching(s -> !s.isEmpty()
-            && JournalContract.key(s).equals(JournalContract.key(input))), "global inventory lookup missed the last native cell");
+        require(player.getInventory().contains(input), "Inventory.contains missed last native cell " + (nativeSlots - 1));
+        require(player.getInventory().hasAnyMatching(s -> !s.isEmpty() && JournalContract.key(s).equals(JournalContract.key(input))),
+            "Container.hasAnyMatching default dispatch missed last native cell " + (nativeSlots - 1));
+        int ordinary = player.getInventory().findSlotMatchingItem(input);
+        require(ordinary == (nativeSlots <= 27 ? 9 + nativeSlots - 1 : -1), "general item lookup published virtual/unowned index " + ordinary);
+        int recipeIndex = player.getInventory().findSlotMatchingUnusedItem(input);
+        require(recipeIndex == (nativeSlots <= 27 ? 9 + nativeSlots - 1 : 1000 + nativeSlots - 1), "recipe lookup did not use validated full-capacity codec");
+        same(input, player.getInventory().getItem(recipeIndex), "recipe-only indexed read did not reach last native cell");
         var gathered = new net.minecraft.world.entity.player.StackedContents(); player.getInventory().fillStackedContents(gathered);
         require(gathered.contents.get(net.minecraft.world.entity.player.StackedContents.getStackingIndex(input)) == 7, "recipe gather missed last native tier cell");
         conserved(expected, ledger(player, remainder), "last native tier insertion");
@@ -212,7 +220,7 @@ public final class NativeStorageContract {
     private static void noBagSimulation(ServerPlayer player, String id) {
         equip(player, "none", true); ItemStack input = marked(id, 7), original = input.copy(); var before = ledger(player);
         ListTag physical = player.getInventory().save(new ListTag()).copy(); int changes = player.getInventory().getTimesChanged();
-        StorageBinding binding = PortableStorageAccess.binding(player); IItemHandler main = capability(player, Direction.NORTH);
+        StorageBinding binding = PortableStorageAccess.binding(player); IItemHandler main = capability(player, Direction.UP);
         same(ItemStack.EMPTY, main.insertItem(0, input, true), "NoBag simulated hotbar insertion");
         same(input, main.insertItem(9, input, true), "NoBag simulated invalid bag insertion");
         require(main.extractItem(0, 7, true).isEmpty(), "NoBag simulated extraction invented contents");
@@ -231,7 +239,7 @@ public final class NativeStorageContract {
         require(binding.bagId() == null && binding.capacity() == 0 && PortableStorageAccess.resolve(player, binding).isEmpty(), "uninitialized bag was exposed");
         var container = new JournalBagContainer(player, binding);
         require(container.getItem(0).isEmpty() && container.slotLimit(0, input) == 0, "virgin bag slot exposed");
-        IItemHandler main = capability(player, Direction.NORTH); require(main.getSlots() == 9, "virgin bag capability exposed native storage");
+        IItemHandler main = capability(player, Direction.UP); require(main.getSlots() == 9, "virgin bag capability exposed native storage");
         main.insertItem(0, input, true); main.extractItem(0, 7, true); same(input, main.insertItem(9, input, true), "virgin invalid insertion remainder");
         require(wrapper.getContentsUuid().isEmpty() && before.equals(virgin.save(new CompoundTag())), "read/simulation mutated virgin UUID or item NBT");
         require(physical.equals(player.getInventory().save(new ListTag())) && changes == player.getInventory().getTimesChanged(), "virgin simulation mutated physical slots/dirty state");
@@ -243,7 +251,7 @@ public final class NativeStorageContract {
     private static void equippedSimulation(ServerPlayer player, String id) {
         equip(player, "netherite_backpack", true); var facade = access(player); int last = facade.capacity() - 1;
         ItemStack seed = marked(id, 23); same(ItemStack.EMPTY, facade.insert(last, seed, false), "simulation seed rejected");
-        IItemHandler main = capability(player, Direction.NORTH); Snapshot before = snapshot(player);
+        IItemHandler main = capability(player, Direction.UP); Snapshot before = snapshot(player);
         StorageBinding originalBinding = PortableStorageAccess.binding(player); ItemStack input = marked(id, 11), original = input.copy();
         same(ItemStack.EMPTY, facade.insert(last, input, true), "facade simulated merge remainder");
         same(input, facade.extract(last, 11, true), "facade simulated extraction tags/count");
@@ -256,7 +264,7 @@ public final class NativeStorageContract {
     private static void mainView(ServerPlayer player, String id) {
         equip(player, "netherite_backpack", true); int count = nativeBag(player).slots().getSlots();
         require(count > 72, "pinned netherite capacity no longer covers the former 72-slot regression");
-        IItemHandler main = capability(player, Direction.NORTH); require(main.getSlots() == 9 + count, "Forge main view clipped or duplicated native bag");
+        IItemHandler main = capability(player, Direction.UP); require(main.getSlots() == 9 + count, "Forge main view clipped or duplicated native bag");
         for (int slot = 0; slot < count; slot++) {
             ItemStack input = marked(id + ":" + slot, 1); var expected = ledger(player, input);
             same(ItemStack.EMPTY, main.insertItem(9 + slot, input, false), "Forge main slot insertion " + slot);
@@ -283,13 +291,14 @@ public final class NativeStorageContract {
         same(player.getInventory().offhand.get(0), joined.getStackInSlot(gearStart + 4), "joined native offhand mapping");
         if (allDirections) for (Direction facing : Direction.values()) {
             IItemHandler view = capability(player, facing);
-            if (facing.getAxis().isVertical()) {
-                require(view.getSlots() == 5, "vertical gear capability includes bag or omits gear");
-                for (int i = 0; i < 4; i++) same(player.getInventory().armor.get(i), view.getStackInSlot(i), "vertical armor mapping");
-                same(player.getInventory().offhand.get(0), view.getStackInSlot(4), "vertical offhand mapping");
+            // Pinned native Player.getCapability: horizontal equipment(armor4+offhand1), vertical main.
+            if (facing.getAxis().isHorizontal()) {
+                require(view.getSlots() == 5, "native horizontal gear shape differs facing=" + facing + " slots=" + view.getSlots());
+                for (int i = 0; i < 4; i++) same(player.getInventory().armor.get(i), view.getStackInSlot(i), "horizontal native armor mapping");
+                same(player.getInventory().offhand.get(0), view.getStackInSlot(4), "horizontal native offhand mapping");
             } else {
-                require(view.getSlots() == 9 + facade.capacity(), "horizontal Forge shape wrong for " + facing);
-                same(seed, view.getStackInSlot(9 + last), "horizontal last cell for " + facing);
+                require(view.getSlots() == 9 + facade.capacity(), "vertical full-main Forge shape wrong for " + facing + " slots=" + view.getSlots());
+                same(seed, view.getStackInSlot(9 + last), "vertical last cell for " + facing);
             }
         }
         ItemStack incoming = new ItemStack(Items.TORCH, 2); var expected = ledger(player, incoming);
@@ -305,9 +314,9 @@ public final class NativeStorageContract {
         // A common, valid cell and identical NBT in both bags: rejection must be generation-based,
         // not an accidental out-of-range index, incompatible item, or full destination.
         ItemStack seed = marked(id + ":seed", 5); same(ItemStack.EMPTY, oldFacade.insert(last, seed, false), "stale seed rejected");
-        LazyOptional<IItemHandler> optional = player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.NORTH);
+        LazyOptional<IItemHandler> optional = player.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP);
         IItemHandler retained = optional.orElseThrow(() -> new IllegalStateException("retained Forge capability missing")); CompoundTag oldStorage = first.slots().serializeNBT().copy();
-        equip(player, "diamond_backpack", true); var replacement = nativeBag(player); capability(player, Direction.NORTH);
+        equip(player, "diamond_backpack", true); var replacement = nativeBag(player); capability(player, Direction.UP);
         same(ItemStack.EMPTY, access(player).insert(last, marked(id + ":seed", 4), false), "replacement seed rejected");
         require(!optional.isPresent(), "replacement did not invalidate old Forge LazyOptional");
         require(!oldContainer.stillValid(player) && oldFacade.capacity() == 0 && retained.getSlots() == 0, "stale generation remained accessible");
@@ -324,9 +333,9 @@ public final class NativeStorageContract {
         unchanged(player, newStorage, "stale mutation of replacement bag");
         conserved(expected, ledger(player, first, original, input), "stale wrapper rejection");
         if (returnSameBag) {
-            IItemHandler discardedReplacement = capability(player, Direction.NORTH);
+            IItemHandler discardedReplacement = capability(player, Direction.UP);
             CuriosApi.getCuriosInventory(player).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks().setStackInSlot(0, original);
-            PortableStorageAccess.ensureInitialized(player); IItemHandler fresh = capability(player, Direction.NORTH);
+            PortableStorageAccess.ensureInitialized(player); IItemHandler fresh = capability(player, Direction.UP);
             StorageBinding returned = PortableStorageAccess.binding(player);
             require(returned.bagId().equals(originalBinding.bagId()) && returned.revision() > originalBinding.revision(), "same bag return reused stale generation");
             require(retained.getSlots() == 0 && discardedReplacement.getSlots() == 0 && oldFacade.capacity() == 0, "same UUID revived retained wrappers");
@@ -371,11 +380,41 @@ public final class NativeStorageContract {
         require(facade.mayPlace(last, accepted) && !facade.mayPlace(last, rejected), "facade bypassed native memory filter");
         Snapshot before = snapshot(player); same(rejected, facade.insert(last, rejected, true), "simulated filtered remainder");
         same(rejected, facade.insert(last, rejected, false), "real filtered remainder");
-        same(rejected, capability(player, Direction.NORTH).insertItem(9 + last, rejected, false), "Forge filtered remainder");
+        same(rejected, capability(player, Direction.UP).insertItem(9 + last, rejected, false), "Forge filtered remainder");
         unchanged(player, before, "filtered rejection"); var expected = ledger(player, accepted, rejected);
         ItemStack remainder = facade.insert(last, accepted, false); same(ItemStack.EMPTY, remainder, "accepted native memory filter insertion");
         same(accepted, bag.slots().getStackInSlot(last), "memory filter full NBT contents");
         conserved(expected, ledger(player, rejected, remainder), "native memory-filter acceptance/rejection");
+    }
+    /** Pinned UpgradeHandler.setRenderUpgradeItems copies each upgrade stack with count=1. */
+    private static ItemStack expectedUpgradeEnvelope(ItemStack before, int target, ItemStack upgrade, int slots) {
+        require(before.hasTag() && before.getTag().contains("renderInfo", Tag.TAG_COMPOUND), "native bag render envelope absent");
+        CompoundTag render = before.getTag().getCompound("renderInfo");
+        require(render.contains("upgradeItems", Tag.TAG_LIST), "native upgrade icon list absent");
+        ListTag icons = render.getList("upgradeItems", Tag.TAG_COMPOUND);
+        require(icons.size() == slots && target >= 0 && target < slots, "native render/upgrade slot cardinality differs");
+        for (int slot = 0; slot < slots; slot++) require(icons.getCompound(slot).getString("id").equals("minecraft:air"),
+            "fresh fixture already has a rendered native upgrade at " + slot);
+        ListTag predictedIcons = icons.copy();
+        predictedIcons.set(target, ItemHandlerHelper.copyStackWithSize(upgrade, 1).save(new CompoundTag()));
+        ItemStack predictedEnvelope = before.copy();
+        // The ONLY permitted NBT transformation. All sibling renderInfo and bag-envelope keys remain exact.
+        predictedEnvelope.getTag().getCompound("renderInfo").put("upgradeItems", predictedIcons);
+        return predictedEnvelope;
+    }
+    private static void replaceExpectedEnvelope(Map<String, Long> expected, ItemStack before, ItemStack predicted) {
+        String oldKey = JournalContract.key(before); long remaining = expected.getOrDefault(oldKey, 0L) - before.getCount();
+        require(remaining >= 0, "expected ownership ledger lacks the original bag envelope");
+        if (remaining == 0) expected.remove(oldKey); else expected.put(oldKey, remaining);
+        add(expected, predicted);
+    }
+    private static void validateUpgradeRecord(CompoundTag serialized, int target, ItemStack expected, int slots) {
+        require(serialized.getInt("Size") == slots, "serialized native upgrade slot count changed");
+        ListTag items = serialized.getList("Items", Tag.TAG_COMPOUND);
+        require(items.size() == 1, "fresh fixture did not serialize exactly one installed upgrade");
+        CompoundTag expectedRecord = expected.save(new CompoundTag()); expectedRecord.putInt("Slot", target);
+        require(items.getCompound(0).equals(expectedRecord), "installed native upgrade record count/item/slot/NBT differs expected="
+            + expectedRecord + " actual=" + items.getCompound(0));
     }
     private static void stackLimit(ServerPlayer player, String id, String upgradeId, int expectedLimit) {
         equip(player, "netherite_backpack", true); var bag = nativeBag(player);
@@ -388,9 +427,19 @@ public final class NativeStorageContract {
             var upgrades = bag.wrapper().getUpgradeHandler(); int target = -1;
             for (int slot = 0; slot < upgrades.getSlots(); slot++) if (upgrades.getStackInSlot(slot).isEmpty() && upgrades.isItemValid(slot, upgrade)) { target = slot; break; }
             require(target >= 0, "no legal native upgrade slot for " + upgradeId);
+            StorageBinding beforeBinding = PortableStorageAccess.binding(player);
+            int beforeUpgradeSlots = upgrades.getSlots(); ItemStack envelopeBefore = bag.stack().copy(), upgradeBefore = upgrade.copy();
             var expectedUpgrade = ledger(player, upgrade);
+            ItemStack envelopeExpected = expectedUpgradeEnvelope(envelopeBefore, target, upgradeBefore, beforeUpgradeSlots);
             ItemStack upgradeRemainder = upgrades.insertItem(target, upgrade, false);
             same(ItemStack.EMPTY, upgradeRemainder, "native upgrade insertion remainder " + upgradeId);
+            same(upgradeBefore, upgrades.getStackInSlot(target), "installed native upgrade count/item/full NBT");
+            validateUpgradeRecord(upgrades.serializeNBT(), target, upgradeBefore, beforeUpgradeSlots);
+            require(beforeBinding.equals(PortableStorageAccess.binding(player)) && upgrades.getSlots() == beforeUpgradeSlots,
+                "native upgrade insertion changed bag UUID/capacity/revision/upgrade-slot count");
+            same(envelopeExpected, bag.stack(), "native upgrade envelope delta must be ONLY renderInfo.upgradeItems[target]");
+            // Apply the one predicted native metadata delta to expected ownership, never strip NBT globally.
+            replaceExpectedEnvelope(expectedUpgrade, envelopeBefore, envelopeExpected);
             conserved(expectedUpgrade, ledger(player, upgradeRemainder), "legal native upgrade insertion " + upgradeId);
             require(bag.wrapper().getUpgradeHandler().getTypeWrappers(StackUpgradeItem.TYPE).size() == 1, "native stack upgrade wrapper not active");
         }
@@ -405,7 +454,7 @@ public final class NativeStorageContract {
         same(ItemStack.EMPTY, facade.insert(last, initial, false), "native large-stack initial insertion");
         Snapshot before = snapshot(player); ItemStack two = marked(id, 2);
         same(two, facade.insert(last, add, true), "simulated native-limit remainder"); unchanged(player, before, "native limit simulation");
-        ItemStack remainder = capability(player, Direction.NORTH).insertItem(9 + last, add, false);
+        ItemStack remainder = capability(player, Direction.UP).insertItem(9 + last, add, false);
         same(two, remainder, "native-limit exact real remainder");
         same(marked(id, limit), bag.wrapper().getInventoryHandler().getStackInSlot(last), "native-limit full count and NBT");
         var gathered = new net.minecraft.world.entity.player.StackedContents(); player.getInventory().fillStackedContents(gathered);

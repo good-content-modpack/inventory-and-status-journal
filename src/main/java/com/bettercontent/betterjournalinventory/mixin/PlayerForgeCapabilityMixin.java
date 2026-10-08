@@ -50,8 +50,8 @@ public abstract class PlayerForgeCapabilityMixin implements PortableCapabilityBr
     private <T> void journalItemCapability(Capability<T> capability, Direction facing, CallbackInfoReturnable<LazyOptional<T>> callback) {
         Player player = (Player)(Object)this;
         if (capability != ForgeCapabilities.ITEM_HANDLER || !player.isAlive()) return;
-        // Exact native Forge direction split: null=joined, horizontal=main, vertical=gear unchanged.
-        if (facing != null && facing.getAxis().isVertical()) return;
+        // Pinned Forge 47.4.22: null=joined, vertical=main, horizontal=gear unchanged.
+        if (facing != null && facing.getAxis().isHorizontal()) return;
         journalRefreshItemCapability();
         callback.setReturnValue((facing == null ? journalJoinedCapability : journalMainCapability).cast());
     }

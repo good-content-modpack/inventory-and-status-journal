@@ -105,6 +105,7 @@ public final class JournalContract {
         int next, ticks, dispatchedAt = -1; boolean finished, cleanupPassed; JsonObject request;
         Map<String, Long> beforeClient; CraftingRecipe clientRecipe; Map<String, Long> reopenLedger;
         ItemStack oldBag; String oldBagKey; UUID oldBagId; Map<Integer, ItemStack> oldBagContents;
+        UUID sameNativeId; final Map<Integer, ItemStack> sameNativeBaseline = new TreeMap<>();
         Session(ServerPlayer p, String run, String mode) throws Exception {
             this.p = p; this.run = run; this.mode = mode;
             initialMode=p.gameMode.getGameModeForPlayer();initialNoGravity=p.isNoGravity();initialInvulnerable=p.isInvulnerable();
@@ -189,7 +190,8 @@ public final class JournalContract {
             });
             var seen = new IdentityHashMap<Container, Set<Integer>>();
             for (Slot slot : menu.slots) {
-                if (slot.container == p.getInventory() || slot.container instanceof JournalBagContainer || slot instanceof ResultSlot
+                if (com.bettercontent.betterjournalinventory.StorageTransfers.bagIndex(menu,p,slot.index)>=0
+                    || slot.container == p.getInventory() || slot.container instanceof JournalBagContainer || slot instanceof ResultSlot
                     || slot instanceof top.theillusivec4.curios.common.inventory.CurioSlot) continue;
                 if (!seen.computeIfAbsent(slot.container, c -> new HashSet<>()).add(slot.getSlotIndex())) continue;
                 l.add("menu:" + slot.index, key(slot.getItem()), slot.getItem().getCount());
@@ -412,6 +414,67 @@ public final class JournalContract {
             }
             require(client.get("cursor").equals(server.get("cursor")),"cursor mismatch");
         }
+        net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer sameNativeMenu() {
+            require(p.containerMenu instanceof net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer,"same-equipped native menu missing");
+            var menu=(net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer)p.containerMenu;
+            var bag=FixtureBackpack.equipped(p).orElseThrow();
+            require(bag.id().equals(sameNativeId) && menu.getStorageWrapper()==bag.wrapper()
+                && menu.getStorageWrapper().getContentsUuid().orElseThrow().equals(sameNativeId)
+                && menu.getStorageWrapper().getInventoryHandler()==bag.slots(),"native menu does not own the SAME equipped wrapper/handler/UUID");
+            var descriptor=com.bettercontent.betterjournalinventory.JournalMenus.surplus(menu);
+            require(descriptor.betterjournalinventory$surplusCount()==0,"same native menu appended surplus cells");
+            long physical=0, backed=0;
+            for(Slot slot:menu.slots) {
+                require(!(slot instanceof com.bettercontent.betterjournalinventory.JournalBagSlot),"native menu appended JournalBagSlot");
+                if(slot instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageInventorySlot nativeSlot) {
+                    require(menu.realInventorySlots.contains(slot) && nativeSlot.getItemHandler()==bag.slots(),"native physical slot ownership mismatch");physical++;
+                }
+                if(com.bettercontent.betterjournalinventory.StorageTransfers.bagIndex(menu,p,slot.index)>=0)backed++;
+            }
+            require(physical==bag.slots().getSlots() && backed==physical+27,"native N+27 full-count view metadata cardinality differs");
+            require(menu.upgradeSlots.size()==bag.wrapper().getUpgradeHandler().getSlots() && !menu.upgradeSlots.isEmpty(),"native upgrade controls missing");
+            return menu;
+        }
+        Slot sameNativePhysical(int index) {
+            var menu=sameNativeMenu(); Slot selected=null;
+            for(Slot slot:menu.realInventorySlots)if(slot instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageInventorySlot nativeSlot
+                && slot.getSlotIndex()==index && nativeSlot.getItemHandler()==menu.getStorageWrapper().getInventoryHandler()) {
+                require(selected==null,"duplicate native physical cell "+index);selected=slot;
+            }
+            require(selected!=null && selected.index>=0 && selected.index<menu.slots.size() && menu.slots.get(selected.index)==selected,"native physical cell is not a real menu member "+index);
+            return selected;
+        }
+        void prepareSameNative() throws Exception {
+            equip("netherite_backpack");addStackUpgrade("stack_upgrade_omega_tier");
+            var bag=FixtureBackpack.equipped(p).orElseThrow();sameNativeId=bag.id();int n=bag.slots().getSlots();require(n>27,"native boundary fixture needs capacity beyond27");
+            for(int index:new int[]{0,26,27,n-1}) {
+                ItemStack value=new ItemStack(Items.TORCH,index==0?Integer.MAX_VALUE:index==26?256:index==27?257:300);
+                value.getOrCreateTag().putString("same_native_cell",run+":"+index);
+                require(bag.slots().getStackLimit(index,value)>=value.getCount(),"native Omega capacity illegal at "+index);
+                require(bag.slots().insertItemOnlyToSlot(index,value.copy(),false).isEmpty(),"native boundary seed remainder");sameNativeBaseline.put(index,value.copy());
+            }
+            for(int i=0;i<9;i++)p.getInventory().setItem(i,new ItemStack(Items.STONE,64));
+            var context=new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContext.Item("curios","better_backpack",0);
+            require(context.getBackpackWrapper(p)==bag.wrapper() && context.getBackpackWrapper(p).getContentsUuid().orElseThrow().equals(sameNativeId),"Curios context UUID differs BEFORE native open");
+            net.minecraftforge.network.NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,owner)->
+                new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer(id,owner,context),Component.literal("Same-equipped native backpack fixture")),context::toBuffer);
+            sameNativeMenu();var evidence=snapshot();evidence.addProperty("bag_backed_metadata_count",n+27);evidence.addProperty("descriptor_surplus_count",0);
+            evidence.addProperty("native_upgrade_controls",sameNativeMenu().upgradeSlots.size());atomic(dir.resolve(run+"-same-native-baseline.json"),evidence);
+        }
+        void assertSameNative(JsonObject client,String id) {
+            sameNativeMenu();
+            require(client.get("screen_class").getAsString().equals("net.p3pp3rf1y.sophisticatedbackpacks.client.gui.BackpackScreen"),"real native BackpackScreen not preserved");
+            boolean pickup=id.endsWith("pickup");
+            for(var entry:sameNativeBaseline.entrySet()) {
+                ItemStack expected=entry.getValue().copy();if(pickup && entry.getKey()==0)expected.shrink(64);
+                require(ItemStack.matches(sameNativePhysical(entry.getKey()).getItem(),expected),"native boundary count/NBT differs at "+entry.getKey());
+            }
+            for(int i=0;i<27;i++)require(ItemStack.matches(p.getInventory().getItem(9+i),JournalBagContainer.read(p,i)),"native/player alias diverged at "+i);
+            require(p.containerMenu.getCarried().getCount()==(pickup?64:0),"native cursor exceeds64 or return failed");
+            if(pickup) {ItemStack cursor=sameNativeBaseline.get(0).copy();cursor.setCount(64);require(ItemStack.matches(cursor,p.containerMenu.getCarried()),"native pickup cursor NBT differs");}
+            for(int i=0;i<9;i++)require(ItemStack.matches(p.getInventory().getItem(i),new ItemStack(Items.STONE,64)),"blocked native transfer changed full hotbar");
+            require(beforeClient.equals(ledger()),"SAME native pickup/return/blocked quickmove changed full-count/NBT ownership");
+        }
         void client(String id) throws Exception {
             if(request==null) {
                 var menu=p.containerMenu;
@@ -419,6 +482,13 @@ public final class JournalContract {
                 String action;
                 switch(id) {
                     case "client.open" -> {equip("diamond_backpack"); action="open";}
+                    case "client.native_same_pickup", "client.native_same_return", "client.native_same_quick_move" -> {
+                        if(id.endsWith("pickup") && preparedClients.add(id)) {prepareSameNative();request=null;return;}
+                        var nativeMenu=sameNativeMenu();beforeClient=ledger();action="click";
+                        int logical=id.endsWith("quick_move")?27:0;Slot physical=sameNativePhysical(logical);
+                        request.addProperty("slot",physical.index);request.addProperty("button",0);
+                        request.addProperty("click_type",id.endsWith("quick_move")?"QUICK_MOVE":"PICKUP");
+                    }
                     case "client.shift_canvas" -> {
                         require(menu instanceof JournalMenu,"client open did not create JournalMenu");
                         clientRecipe=recipe("canvas"); seed((JournalMenu)menu,clientRecipe,1); beforeClient=ledger();
@@ -512,6 +582,7 @@ public final class JournalContract {
                                 var slot=response.getAsJsonObject("snapshot").getAsJsonArray("slots").get(JournalMenu.BAG_START).getAsJsonObject();
                                 require(slot.get("reachable").getAsBoolean(),"crafted output destination not geometrically reachable");
                             }
+                            case "client.native_same_pickup", "client.native_same_return", "client.native_same_quick_move" -> assertSameNative(response.getAsJsonObject("snapshot"),id);
                             case "client.reopen" -> require(reopenLedger.equals(ledger()),"client close/reopen lost contents");
                             case "client.number_swap" -> require(beforeClient.equals(ledger())&&p.getInventory().getItem(3).is(Items.TORCH),"client swap accounting/outcome");
                             case "client.emi_fill", "client.recipe_fill" -> {

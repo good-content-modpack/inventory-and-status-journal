@@ -53,7 +53,7 @@ server equip/load readiness does. Native indexed dirty notification and storage-
 remain slot-specific. Native contents beyond the former cell72 boundary stay in place, not migrated.
 
 The Forge player main view exposes hotbar plus full bag; the joined view adds native gear and the
-vertical view remains native gear. Retained wrappers are sealed on binding changes. Raw public
+horizontal view remains native gear. Retained wrappers are sealed on binding changes. Raw public
 `Inventory.items` cannot provide a full bag without breaking vanilla indices: direct-list readers
 remain an explicit integration limitation, while legacy/main raw writes are drained through validated
 insertion and normal overflow drops when capabilities are ready. Native creative remains unchanged.
