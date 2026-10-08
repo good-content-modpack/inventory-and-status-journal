@@ -371,14 +371,7 @@ public final class JournalContract {
                 case "foreign_sophisticated" -> {
                     p.closeContainer();p.getInventory().setItem(8,new ItemStack(item("sophisticatedbackpacks:backpack")));
                     var context=new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContext.Item("main",8);
-                    var provider=new SimpleMenuProvider((n,inv,owner)-> {
-                        var nativeMenu=new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer(n,owner,context);
-                        // This fixture placed its physical hotbar bag in this tick.
-                        // Ordinary header publication follows native construction and
-                        // precedes open-screen dispatch, without contents/UUID repair.
-                        p.inventoryMenu.broadcastChanges();
-                        return nativeMenu;
-                    },Component.literal("Native backpack contract fixture"));
+                    var provider=new SimpleMenuProvider((n,inv,owner)->new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer(n,owner,context),Component.literal("Native backpack contract fixture"));
                     net.minecraftforge.network.NetworkHooks.openScreen(p,provider,context::toBuffer);
                     var host=p.containerMenu;
                     var nativeMenu=(net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase<?>)host;

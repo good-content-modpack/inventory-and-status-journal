@@ -29,6 +29,15 @@ class NativeEquippedOpenSyncTest {
             assertTrue(s.contains(guard),guard);
         assertTrue(s.indexOf("return false;")<s.indexOf("new SPacketSyncCurios"));
     }
+    @Test void physicalHotbarHeaderUsesExactNativeOwnerAndOrdinaryVanillaUpdateBeforeOpen() throws Exception {
+        String s=source("NativeEquippedOpenSync");
+        assertTrue(s.contains("physicalIndex>=0 && physicalIndex<9"));
+        assertTrue(s.contains("owner.getInventory().getItem(physicalIndex)"));
+        assertTrue(s.contains("wrapper==menu.getStorageWrapper() && wrapper.getContentsUuid().isPresent()"));
+        assertTrue(s.contains("context.getBackpackWrapper(owner)==wrapper"));
+        assertTrue(s.contains("ClientboundContainerSetSlotPacket(-2,0,physicalIndex,physical)"));
+        assertFalse(s.contains("broadcastChanges()"));
+    }
     @Test void nativeWholeMapOwnerPacketDoesNotTransportOrRepairBackpackContents() throws Exception {
         String s=source("NativeEquippedOpenSync");
         assertTrue(s.contains("new SPacketSyncCurios(owner.getId(), curios.get().getCurios())"));

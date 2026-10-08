@@ -23,6 +23,21 @@ public final class NativeEquippedOpenSync {
         if (!(player instanceof ServerPlayer owner) || owner.level().isClientSide
             || !(context instanceof BackpackContext.Item)
             || context.getType() != BackpackContext.ContextType.ITEM_BACKPACK) return false;
+        var itemContext=(BackpackContext.Item)context;
+        int physicalIndex=itemContext.getBackpackSlotIndex();
+        if(physicalIndex>=0 && physicalIndex<9) {
+            var physical=owner.getInventory().getItem(physicalIndex);
+            var wrapper=physical.getCapability(net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper.getCapabilityInstance()).orElse(null);
+            if(wrapper!=null && wrapper==menu.getStorageWrapper() && wrapper.getContentsUuid().isPresent()
+                && context.getBackpackWrapper(owner)==wrapper) {
+                // The native open constructor may initialize this physical bag in the
+                // same tick. Publish its ordinary owner-only hotbar header before the
+                // client captures a wrapper; -2 is vanilla's direct inventory update.
+                // No handler contents, UUID creation, reopen or custom packet payload.
+                owner.connection.send(new net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket(-2,0,physicalIndex,physical));
+                return true;
+            }
+        }
         StorageBinding binding = PortableStorageAccess.binding(owner);
         if (binding.bagId() == null || binding.capacity() <= 0) return false;
         var equipped = PortableBackpack.equipped(owner);
