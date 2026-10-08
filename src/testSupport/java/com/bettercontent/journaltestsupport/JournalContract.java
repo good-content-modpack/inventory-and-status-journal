@@ -491,17 +491,46 @@ public final class JournalContract {
             var bag=FixtureBackpack.equipped(p).orElseThrow().slots();
             require(bag.getSlots()>27,"foreign EMI needs full native capacity");
             if (foreignCraftingPos == null) {
-                for (var offset : List.of(new net.minecraft.core.BlockPos(2, 0, 0),
-                        new net.minecraft.core.BlockPos(2, 2, 0), new net.minecraft.core.BlockPos(-2, 2, 0),
-                        new net.minecraft.core.BlockPos(0, 3, 2), new net.minecraft.core.BlockPos(0, 3, -2))) {
-                    var candidate = p.blockPosition().offset(offset);
-                    var original = p.serverLevel().getBlockState(candidate);
-                    if (!original.isAir() || p.serverLevel().getBlockEntity(candidate) != null) continue;
+                var world = p.serverLevel();
+                double reach = p.getBlockReach();
+                var candidates = new ArrayList<net.minecraft.core.BlockPos>();
+                for (var candidate : net.minecraft.core.BlockPos.betweenClosed(p.blockPosition().offset(-4, -4, -4),
+                        p.blockPosition().offset(4, 4, 4))) candidates.add(candidate.immutable());
+                candidates.sort(java.util.Comparator.comparingDouble(c -> c.distToCenterSqr(p.position())));
+                for (var candidate : candidates) {
+                    if (!world.hasChunkAt(candidate) || !world.isInWorldBounds(candidate)
+                            || !p.canReach(candidate, 0.0)
+                            || candidate.distToCenterSqr(p.position()) > 64.0) continue;
+                    var original = world.getBlockState(candidate);
+                    if (!original.isAir() || !world.getFluidState(candidate).isEmpty()
+                            || world.getBlockEntity(candidate) != null
+                            || !world.getEntities((net.minecraft.world.entity.Entity) null,
+                                new net.minecraft.world.phys.AABB(candidate), net.minecraft.world.entity.Entity::isAlive).isEmpty()) continue;
+                    boolean supported = true;
+                    for (int depth = 1; depth <= 4; depth++) {
+                        var below = candidate.below(depth);
+                        var support = world.getBlockState(below);
+                        if (support.isAir() || !world.getFluidState(below).isEmpty() || world.getBlockEntity(below) != null
+                                || support.is(net.minecraft.tags.BlockTags.LEAVES) || support.is(net.minecraft.tags.BlockTags.LOGS)
+                                || !support.isFaceSturdy(world, below, net.minecraft.core.Direction.UP)) { supported = false; break; }
+                    }
+                    if (!supported) continue;
                     foreignCraftingPos = candidate;
                     foreignCraftingOriginal = original;
                     break;
                 }
-                require(foreignCraftingPos != null, "native crafting fixture requires an unowned empty nearby block");
+                require(foreignCraftingPos != null,
+                    "native crafting fixture requires empty reachable space on existing solid ground; no artificial support or relocation");
+                var placement = new JsonObject();
+                placement.addProperty("schema", "bc.journal.native-crafting-fixture.v1");
+                placement.addProperty("run_id", run);
+                placement.addProperty("position", foreignCraftingPos.toShortString());
+                placement.addProperty("original", foreignCraftingOriginal.toString());
+                placement.addProperty("support", world.getBlockState(foreignCraftingPos.below()).toString());
+                placement.addProperty("player_position", p.position().toString());
+                placement.addProperty("native_block_reach", reach);
+                try { atomic(dir.resolve("native-crafting-fixture-" + run + ".json"), placement); }
+                catch (Exception ex) { throw new IllegalStateException("native crafting placement evidence could not be retained", ex); }
                 require(p.serverLevel().setBlockAndUpdate(foreignCraftingPos,
                     net.minecraft.world.level.block.Blocks.CRAFTING_TABLE.defaultBlockState()), "fixture crafting table placement failed");
             }
@@ -800,13 +829,6 @@ public final class JournalContract {
         void finish() {
             try {
                 p.closeContainer();cleanEntities();
-                if (foreignCraftingPos != null && foreignCraftingOriginal != null) {
-                    require(p.serverLevel().getBlockState(foreignCraftingPos).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE),
-                        "fixture crafting table changed before cleanup");
-                    p.serverLevel().setBlockAndUpdate(foreignCraftingPos, foreignCraftingOriginal);
-                    require(p.serverLevel().getBlockState(foreignCraftingPos).equals(foreignCraftingOriginal),
-                        "fixture crafting block restoration mismatch");
-                }
                 var inv=p.getInventory();int n=0;
                 for(int i=0;i<inv.items.size();i++)inv.items.set(i,physical.get(n++).copy());
                 for(int i=0;i<inv.armor.size();i++)inv.armor.set(i,physical.get(n++).copy());
@@ -828,6 +850,15 @@ public final class JournalContract {
                 if(!initialBag.isEmpty()) {require(restoredBag.isPresent(),"original bag missing after restoration");for(var entry:initialBag.entrySet())require(ItemStack.matches(restoredBag.get().getStackInSlot(entry.getKey()),entry.getValue()),"original bag contents mismatch");}
                 p.setGameMode(initialMode);p.setNoGravity(initialNoGravity);p.setInvulnerable(initialInvulnerable);
                 require(p.gameMode.getGameModeForPlayer()==initialMode,"game mode restoration mismatch");
+                // Restore the player first even if a later fixture-world invariant fails. A missing
+                // table still fails cleanup; never waive that mismatch or overwrite an unexpected block.
+                if (foreignCraftingPos != null && foreignCraftingOriginal != null) {
+                    require(p.serverLevel().getBlockState(foreignCraftingPos).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE),
+                        "fixture crafting table changed before cleanup");
+                    p.serverLevel().setBlockAndUpdate(foreignCraftingPos, foreignCraftingOriginal);
+                    require(p.serverLevel().getBlockState(foreignCraftingPos).equals(foreignCraftingOriginal),
+                        "fixture crafting block restoration mismatch");
+                }
                 cleanupPassed=true;
             } catch(Throwable ex) {LoggerFactory.getLogger("journal-contract").error("fixture cleanup failed",ex);cleanupPassed=false;}
             var report=new JsonObject();report.addProperty("schema","bc.journal.contract.v1");report.addProperty("run_id",run);report.addProperty("player",p.getGameProfile().getName());report.addProperty("mode",mode);

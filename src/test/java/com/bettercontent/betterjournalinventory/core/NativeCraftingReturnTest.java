@@ -55,6 +55,14 @@ class NativeCraftingReturnTest {
         assertTrue(setup.contains("table.getMenuProvider(p.serverLevel(), foreignCraftingPos)"));
         assertTrue(setup.contains("p.containerMenu.stillValid(p)"));
         assertTrue(setup.contains("original.isAir()"));
+        assertTrue(setup.contains("p.canReach(candidate, 0.0)"));
+        assertTrue(setup.contains("depth <= 4"));
+        assertTrue(setup.contains("support.isFaceSturdy(world, below, net.minecraft.core.Direction.UP)"));
+        assertTrue(setup.contains("BlockTags.LEAVES"));
+        assertTrue(setup.contains("BlockTags.LOGS"));
+        assertTrue(setup.contains("native-crafting-fixture-"));
+        assertTrue(setup.contains("no artificial support or relocation"));
+        assertFalse(setup.contains("p.teleportTo("));
         assertFalse(setup.contains("ContainerLevelAccess.NULL"));
         assertFalse(setup.contains("slotsChanged("));
         assertFalse(setup.contains("getSlot(0).set("));
