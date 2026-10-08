@@ -34,6 +34,9 @@ public final class JournalEmiPlugin implements EmiPlugin {
     @Override
     public void register(EmiRegistry registry) {
         registry.addRecipeHandler(JournalMenus.JOURNAL, new JournalRecipeHandler());
+        var foreign=new ForeignCraftingEmiHandler();
+        registry.addRecipeHandler(net.minecraft.world.inventory.MenuType.CRAFTING,foreign);
+        ForeignCraftingEmiPromotion.registered(foreign);
         LOGGER.info(REGISTRATION_MARKER);
     }
 

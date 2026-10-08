@@ -19,6 +19,12 @@ public final class StorageClientNetwork {
     /** Presentation reference only: never a contents cache or a replacement menu. */
     private static java.lang.ref.WeakReference<AbstractContainerScreen<?>> storageScreen=new java.lang.ref.WeakReference<>(null);
     private static int storageScreenMenu=-1;
+    /** Read-only action diagnostics: no inventory contents or packet payload are retained. */
+    private static long emiIntentSequence;
+    private static int emiIntentMenu=-1;
+    public static long emiIntentSequence() { return emiIntentSequence; }
+    public static int emiIntentMenu() { return emiIntentMenu; }
+    public static boolean bindingPending(int menuId) { return pending.containsKey(menuId); }
     private StorageClientNetwork() {}
     private static AbstractContainerScreen<?> presentationScreen(net.minecraft.client.gui.screens.Screen screen) {
         if(screen instanceof AbstractContainerScreen<?> container)return container;
@@ -37,6 +43,7 @@ public final class StorageClientNetwork {
         }
         if(storageScreen.get()!=container)storageScreen=new java.lang.ref.WeakReference<>(container);
         storageScreenMenu=mc.player.containerMenu.containerId;
+        if(net.minecraftforge.fml.ModList.get().isLoaded("emi"))ForeignCraftingEmiPromotion.promote(container);
         return container;
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
@@ -52,6 +59,9 @@ public final class StorageClientNetwork {
         if(screen==null || storageScreenMenu!=menuId || screen.getMenu()!=mc.player.containerMenu)return;
         if(screen instanceof JournalInventoryScreen)return; // Official owned handler already captured this action.
         JournalSurfaceChrome.noteStorageIntent(screen);
+        if(JournalSurfaceChrome.hasPendingStorageIntent(screen)) {
+            emiIntentSequence++;emiIntentMenu=menuId;
+        }
     }
     /** Read-only diagnostics: descriptor UUID is not substituted for the actual current Curios UUID. */
     public static String bindingDiagnostic(StorageNetwork.OpenBinding packet) {

@@ -816,11 +816,11 @@
       "layer": "client"
     },
     {
-      "id": "client.geometry_wide",
+      "id": "client.geometry_native",
       "layer": "client"
     },
     {
-      "id": "client.geometry_compact",
+      "id": "client.geometry_rebind",
       "layer": "client"
     },
     {"id":"client.pagination_compact","layer":"client"},
@@ -832,6 +832,10 @@
     {"id":"client.native_same_pickup","layer":"client"},
     {"id":"client.native_same_return","layer":"client"},
     {"id":"client.native_same_quick_move","layer":"client"},
+    {"id":"client.foreign_emi_fill","layer":"client"},
+    {"id":"client.foreign_emi_refill","layer":"client"},
+    {"id":"client.foreign_emi_background","layer":"client"},
+    {"id":"client.foreign_emi_failed_fill","layer":"client"},
     {"id":"native.capacity.none","layer":"server"},
     {"id":"native.capacity.backpack","layer":"server"},
     {"id":"native.capacity.copper_backpack","layer":"server"},

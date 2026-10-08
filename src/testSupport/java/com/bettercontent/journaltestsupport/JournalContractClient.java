@@ -14,6 +14,12 @@ import com.google.gson.JsonParser;
 import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.api.recipe.handler.EmiCraftContext;
 import dev.emi.emi.registry.EmiRecipeFiller;
+import dev.emi.emi.screen.RecipeScreen;
+import dev.emi.emi.platform.EmiClient;
+import com.bettercontent.betterjournalinventory.ForeignCraftingEmiHandler;
+import com.bettercontent.betterjournalinventory.ForeignCraftingEmiPromotion;
+import com.bettercontent.betterjournalinventory.StorageClientNetwork;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -49,16 +55,22 @@ import java.util.Objects;
  * One outstanding request per player, atomically published by the orchestrator:
  * request-PLAYER.json {run_id, request_id, action, slot?, button?, click_type?, recipe_id?}.
  * IDs are opaque JSON strings of 1..256 characters. The run/player must exactly match the JVM
- * bc.journal.contract.run_id/player properties. Actions are open/reopen/click/close/snapshot/emi_fill/recipe_fill/resize,
+ * bc.journal.contract.run_id/player properties. Actions are open/reopen/click/close/snapshot/emi_fill/recipe_fill,
  * page_next/page_previous/pagination_all. Page actions use normal Forge/screen logical-key callbacks,
  * never pointer synthesis. pagination_all traverses at most 32 pages (one key/observation per tick),
  * validates real slot coverage/geometry and unchanged contents/IDs, then restores the initial page.
- * Before click/emi_fill/recipe_fill/snapshot/resize or any page action, the request MUST include minimum_state_id and
+ * Before click/emi_fill/recipe_fill/snapshot or any page/foreign EMI action, the request MUST include minimum_state_id and
  * pre_snapshot {menu_id,menu_type,slots:[{index,item,count,nbt},...]}. The client waits for that
  * authoritative state before dispatch; open/reopen/close are exempt. Optional pre_snapshot.cursor is
  * also checked. Both pre- and post-dispatch waits share the same 200-tick total timeout.
  * Click uses vanilla menu indices, including -999 outside; click_type is a ClickType enum name.
  * recipe_fill requests one recipe-book placement; emi_fill requests one EMI FILL_BUTTON/NONE fill.
+ * foreign_emi_fill/refill/background/failed_fill use a real CraftingMenu and RecipeScreen overlay.
+ * All require recipe_id. Fill/refill additionally require ingredient_bag_index (>26) and destination_slot;
+ * background requires destination_slot. Destination is an actual menu ID off page zero at the existing
+ * viewport. Preparation uses normal PageUp callbacks only; no resize, GUI-scale or pointer input.
+ * Responses include foreign_emi observations of query/action intent, accepted typed-send sequence,
+ * native backing identity, source coverage, authoritative consumption and visible destination reveal.
  *
  * After dispatch, dispatched-PLAYER.json contains IDs, action, dispatch_tick and status=dispatched.
  * The driver sends a read-only journalbarrier command on the same connection AFTER the action.
@@ -69,6 +81,7 @@ import java.util.Objects;
  * after dispatch), then writes response-PLAYER.json {IDs,action,status,detail,snapshot,...}.
  * A passed response proves dispatch plus stable post-barrier observation, NOT recipe/click semantics;
  * those require comparison against the independent server oracle. Geometry is not pixel evidence.
+ * Geometry snapshots use the actual unchanged viewport; multi-viewport pixel/pointer review is human-only.
  * Open passively waits for any late server-close packet to clear the screen before queuing the
  * normal inventory key; it never closes another screen. Waiting is included in the 200-tick total
  * request timeout. No server/menu mutation, pointer or pixel synthesis.
@@ -77,8 +90,8 @@ import java.util.Objects;
 public final class JournalContractClient {
     private static final Logger LOGGER = LoggerFactory.getLogger("better_journal_test_support/client");
     private static final int TIMEOUT_TICKS = 200;
-    private static final Set<String> ACTIONS = Set.of("open", "reopen", "click", "close", "snapshot", "emi_fill", "recipe_fill", "resize",
-        "page_next", "page_previous", "pagination_all");
+    private static final Set<String> ACTIONS = Set.of("open", "reopen", "click", "close", "snapshot", "emi_fill", "recipe_fill",
+        "page_next", "page_previous", "pagination_all", "foreign_emi_fill", "foreign_emi_refill", "foreign_emi_background", "foreign_emi_failed_fill");
     private static final int MAX_PAGINATION_PAGES = 32;
     private static final long MAX_REQUEST_BYTES = 4 * 1024 * 1024;
     private static final long MAX_OBSERVATION_BYTES = 4 * 1024 * 1024;
@@ -105,6 +118,7 @@ public final class JournalContractClient {
         int stable;
         String pathDetail = "";
         Pagination pagination;
+        ForeignEmi foreignEmi;
 
         Pending(JsonObject request, Path directory, String player, String key) {
             this.request = request;
@@ -231,13 +245,6 @@ public final class JournalContractClient {
                 }
                 p.pathDetail = "logical PageUp/PageDown all-page coverage; initial page restored; geometry only";
             }
-            case "resize" -> {
-                int width = integer(p.request, "width", 0), height = integer(p.request, "height", 0);
-                if (!((width == 1280 && height == 720) || (width == 1920 && height == 1080)))
-                    throw new IllegalArgumentException("only the two acceptance viewports are allowed");
-                org.lwjgl.glfw.GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), width, height);
-                p.pathDetail = "native window resize (no pointer input)";
-            }
             case "recipe_fill" -> {
                 if (!(menu instanceof RecipeBookMenu<?>)
                     || !(mc.screen instanceof AbstractContainerScreen<?> screen) || screen.getMenu() != menu)
@@ -246,6 +253,14 @@ public final class JournalContractClient {
                     .orElseThrow(() -> new IllegalArgumentException("unknown recipe_id"));
                 mc.gameMode.handlePlaceRecipe(menu.containerId, recipe, false);
                 p.pathDetail = "gameMode.handlePlaceRecipe";
+            }
+            case "foreign_emi_fill", "foreign_emi_refill", "foreign_emi_background", "foreign_emi_failed_fill" -> {
+                if(p.foreignEmi==null)p.foreignEmi=new ForeignEmi(mc,p.request);
+                if(!p.foreignEmi.dispatch(mc)) {
+                    p.pathDetail="foreign EMI: normal logical PageUp preparation to page zero";
+                    return;
+                }
+                p.pathDetail="foreign EMI/real RecipeScreen/public performFill/default native transport/"+p.foreignEmi.mode;
             }
             case "emi_fill" -> {
                 if (!(mc.screen instanceof JournalInventoryScreen screen) || screen.getMenu() != menu)
@@ -264,6 +279,145 @@ public final class JournalContractClient {
             default -> throw new IllegalArgumentException("unsupported action: " + action);
         }
         publishDispatch();
+    }
+
+    /** Real presentation backing only; an EMI overlay is not pointer/hit-test reachability evidence. */
+    private static AbstractContainerScreen<?> backingScreen(Minecraft mc) {
+        AbstractContainerScreen<?> screen=mc.screen instanceof AbstractContainerScreen<?> container ? container
+            : mc.screen instanceof RecipeScreen recipe ? recipe.old : null;
+        return screen!=null && mc.player!=null && screen.getMenu()==mc.player.containerMenu ? screen : null;
+    }
+
+    private static final class ForeignEmi {
+        final AbstractContainerScreen<?> screen;
+        final CraftingMenu menu;
+        final StorageBinding binding;
+        final String mode, recipeId;
+        final int destination, ingredient;
+        int initialPage=-1, sourceSlot=-1;
+        boolean queryPending, beforePending, afterPending, overlayMatches, sourceCovered, canCraft, executed;
+        Boolean fillResult;
+        long sequenceBefore=-1, sequenceQuery=-1, sequenceAfter=-1;
+        String handlerClass="", stage="preparation";
+        JsonObject baseline;
+        RecipeScreen overlay;
+        ForeignEmi(Minecraft mc,JsonObject request) {
+            mode=string(request,"action").substring("foreign_emi_".length());recipeId=string(request,"recipe_id");
+            if(!Set.of("fill","refill","background","failed_fill").contains(mode))throw new IllegalArgumentException("invalid foreign_emi mode");
+            screen=currentStorageScreen(mc);
+            if(!(screen.getMenu() instanceof CraftingMenu nativeMenu) || nativeMenu.getClass()!=CraftingMenu.class)
+                throw new IllegalStateException("foreign_emi requires the real native CraftingMenu");
+            menu=nativeMenu;binding=storageBinding(menu);
+            destination=mode.equals("failed_fill") ? -1 : integer(request,"destination_slot",-1);
+            ingredient=Set.of("fill","refill").contains(mode) ? integer(request,"ingredient_bag_index",-1) : -1;
+        }
+        @SuppressWarnings({"unchecked","rawtypes"})
+        boolean dispatch(Minecraft mc) {
+            requireContext(mc);
+            if(storagePage(screen)>0) { dispatchPageKey(screen,-1);return false; }
+            initialPage=storagePage(screen);baseline=snapshot(mc);
+            beforePending=JournalSurfaceChrome.hasPendingStorageIntent(screen);
+            sequenceBefore=StorageClientNetwork.emiIntentSequence();
+            if(beforePending)throw new IllegalStateException("foreign EMI prestate has a pending intent");
+            if(destination>=0) {
+                var cells=storageCells(mc,menu);
+                if(!cells.containsKey(destination) || cells.get(destination)<=26 || storagePages(screen)<2
+                    || storagePresented(screen,destination))throw new IllegalStateException("requested destination must be a real surplus cell off page zero at the actual viewport");
+            } else if(!mode.equals("failed_fill"))throw new IllegalArgumentException("destination_slot required");
+            var recipe=EmiApi.getRecipeManager().getRecipe(new ResourceLocation(recipeId));
+            if(recipe==null)throw new IllegalArgumentException("foreign EMI recipe_id not registered");
+            if(!EmiClient.onServer)throw new IllegalStateException("foreign EMI fixture requires the pinned native server fill transport");
+            stage="opening real recipe overlay";
+            EmiApi.displayRecipe(recipe);
+            if(!(mc.screen instanceof RecipeScreen actual) || actual.old!=screen)
+                throw new IllegalStateException("public EMI displayRecipe did not retain the actual crafting screen");
+            overlay=actual;overlayMatches=actual.old.getMenu()==menu && menu==mc.player.containerMenu;
+            var context=(AbstractContainerScreen<CraftingMenu>)screen;
+            var handler=EmiRecipeFiller.getFirstValidHandler(recipe,context);
+            handlerClass=handler==null ? "" : handler.getClass().getName();
+            if(!(handler instanceof ForeignCraftingEmiHandler owned))throw new IllegalStateException("owned foreign EMI handler unavailable: "+ForeignCraftingEmiPromotion.availability()+" selected="+handlerClass);
+            stage="background inventory/support queries";
+            var inventory=handler.getInventory(context);
+            canCraft=handler.canCraft(recipe,new EmiCraftContext(context,inventory,EmiCraftContext.Type.FILL_BUTTON,EmiCraftContext.Destination.NONE,1));
+            queryPending=JournalSurfaceChrome.hasPendingStorageIntent(screen);
+            sequenceQuery=StorageClientNetwork.emiIntentSequence();
+            if(queryPending || sequenceQuery!=sequenceBefore)throw new IllegalStateException("EMI background queries captured an intent");
+            if(Set.of("fill","refill").contains(mode)) {
+                if(ingredient<=26)throw new IllegalArgumentException("ingredient_bag_index must be beyond native aliases");
+                for(var cell:storageCells(mc,menu).entrySet())if(cell.getValue()==ingredient)sourceSlot=cell.getKey();
+                sourceCovered=sourceSlot>=0 && owned.getInputSources(menu).contains(menu.slots.get(sourceSlot));
+                if(!sourceCovered)throw new IllegalStateException("actual registered EMI handler omits requested surplus ingredient cell "+ingredient);
+                if(!canCraft)throw new IllegalStateException("native full-capacity EMI query reports recipe not craftable");
+            }
+            stage="actual action";
+            if(!mode.equals("background"))fillResult=EmiRecipeFiller.performFill(recipe,context,EmiCraftContext.Type.FILL_BUTTON,EmiCraftContext.Destination.NONE,1);
+            afterPending=JournalSurfaceChrome.hasPendingStorageIntent(screen);
+            sequenceAfter=StorageClientNetwork.emiIntentSequence();
+            if(Set.of("fill","refill").contains(mode)) {
+                if(!Boolean.TRUE.equals(fillResult) || !afterPending || sequenceAfter!=sequenceBefore+1
+                    || StorageClientNetwork.emiIntentMenu()!=menu.containerId || mc.screen!=screen)
+                    throw new IllegalStateException("actual native EMI fill did not emit one matching typed outbound intent and restore its native screen");
+            } else {
+                if(mode.equals("failed_fill") && (canCraft || !Boolean.FALSE.equals(fillResult)))
+                    throw new IllegalStateException("expected ordinary uncraftable EMI fill rejection");
+                if(afterPending || sequenceAfter!=sequenceBefore || mc.screen!=overlay)
+                    throw new IllegalStateException("query/rejected fill emitted an intent or changed its recipe overlay");
+            }
+            executed=true;stage="waiting for natural authoritative poststate";
+            return true;
+        }
+        private void requireContext(Minecraft mc) {
+            if(mc.player==null || mc.player.containerMenu!=menu || backingScreen(mc)!=screen
+                || !Objects.equals(binding,storageBinding(menu)))throw new IllegalStateException("foreign EMI native menu/screen/binding changed");
+        }
+        void verifyPost(Minecraft mc) {
+            requireContext(mc);
+            if(!executed)throw new IllegalStateException("foreign EMI action not executed");
+            boolean pendingIntent=JournalSurfaceChrome.hasPendingStorageIntent(screen);
+            if(pendingIntent)throw new IllegalStateException("foreign EMI intent not consumed by the authoritative poststate");
+            if(Set.of("fill","refill").contains(mode)) {
+                if(StorageClientNetwork.emiIntentSequence()!=sequenceAfter)throw new IllegalStateException("additional EMI action occurred during the foreign fill fixture");
+                JsonObject cell=snapshot(mc).getAsJsonArray("slots").get(destination).getAsJsonObject();
+                int before=baseline.getAsJsonArray("slots").get(destination).getAsJsonObject().get("count").getAsInt();
+                if(storagePage(screen)==initialPage || !cell.get("storage_visible").getAsBoolean() || cell.get("count").getAsInt()<=before)
+                    throw new IllegalStateException("authoritative return did not reveal/increase the requested off-page destination");
+            } else {
+                if(storagePage(screen)!=initialPage || StorageClientNetwork.emiIntentSequence()!=sequenceBefore)
+                    throw new IllegalStateException("background update/rejected fill changed the page or captured an intent");
+                if(destination>=0 && storagePresented(screen,destination))throw new IllegalStateException("background update revealed the off-page destination");
+                if(mode.equals("failed_fill")) {
+                    JsonObject after=snapshot(mc);
+                    if(!baseline.get("cursor").equals(after.get("cursor")))throw new IllegalStateException("failed EMI fill changed cursor");
+                    var old=baseline.getAsJsonArray("slots");var now=after.getAsJsonArray("slots");
+                    if(old.size()!=now.size())throw new IllegalStateException("failed EMI fill changed native slot IDs");
+                    for(int index=0;index<old.size();index++)for(String field:new String[]{"index","item","count","nbt"})
+                        if(!old.get(index).getAsJsonObject().get(field).equals(now.get(index).getAsJsonObject().get(field)))
+                            throw new IllegalStateException("failed EMI fill changed slot "+index+"/"+field);
+                }
+            }
+            stage="behavioral client observations passed; server ledger oracle still required";
+        }
+        JsonObject observation(Minecraft mc) {
+            JsonObject value=new JsonObject();
+            value.addProperty("mode",mode);value.addProperty("recipe_id",recipeId);value.addProperty("stage",stage);
+            value.addProperty("handler",handlerClass);value.addProperty("promotion",ForeignCraftingEmiPromotion.availability());
+            value.addProperty("menu_id",menu.containerId);value.addProperty("overlay_class",overlay==null ? "" : overlay.getClass().getName());
+            value.addProperty("backing_identity",overlayMatches);value.addProperty("on_server",EmiClient.onServer);
+            value.addProperty("source_covered",sourceCovered);value.addProperty("ingredient_bag_index",ingredient);value.addProperty("ingredient_menu_slot",sourceSlot);
+            value.addProperty("destination_slot",destination);value.addProperty("initial_page",initialPage);value.addProperty("final_page",storagePage(screen));
+            value.addProperty("pending_before",beforePending);value.addProperty("pending_query",queryPending);value.addProperty("pending_after",afterPending);
+            boolean intent=JournalSurfaceChrome.hasPendingStorageIntent(screen);
+            value.addProperty("pending_final",intent);value.addProperty("intent_consumed",afterPending && !intent);
+            value.addProperty("can_craft",canCraft);value.addProperty("fill_result",Boolean.TRUE.equals(fillResult));
+            value.addProperty("fill_action_attempted",fillResult!=null);
+            value.addProperty("typed_sequence_before",sequenceBefore);value.addProperty("typed_sequence_after_queries",sequenceQuery);
+            value.addProperty("typed_sequence_after_action",sequenceAfter);value.addProperty("typed_sequence_final",StorageClientNetwork.emiIntentSequence());
+            value.addProperty("typed_intent_menu",StorageClientNetwork.emiIntentMenu());
+            value.addProperty("typed_outbound_captured",sequenceAfter==sequenceBefore+1 && sequenceBefore>=0 && StorageClientNetwork.emiIntentMenu()==menu.containerId);
+            value.addProperty("destination_presented",destination>=0 && storagePresented(screen,destination));
+            value.addProperty("context_still_live",mc.player!=null && mc.player.containerMenu==menu && backingScreen(mc)==screen);
+            return value;
+        }
     }
 
     private static AbstractContainerScreen<?> currentStorageScreen(Minecraft mc) {
@@ -515,8 +669,10 @@ public final class JournalContractClient {
         String observation = snapshot(mc).toString();
         if (observation.equals(p.previous)) p.stable++;
         else { p.previous = observation; p.stable = 1; }
-        if (tick - p.dispatchTick >= 10 && tick - p.syncTick >= 5 && p.stable >= 5)
+        if (tick - p.dispatchTick >= 10 && tick - p.syncTick >= 5 && p.stable >= 5) {
+            if(p.foreignEmi!=null)p.foreignEmi.verifyPost(mc);
             finish(mc, "passed", "normal client path dispatched; matching server barrier and stable client snapshot observed");
+        }
     }
 
     private static JsonObject snapshot(Minecraft mc) {
@@ -544,8 +700,9 @@ public final class JournalContractClient {
         snapshot.addProperty("game_mode", mc.gameMode.getPlayerMode().getName());
         snapshot.addProperty("creative", mc.player.isCreative());snapshot.addProperty("spectator",mc.player.isSpectator());
         snapshot.add("cursor", stack(mc.player.containerMenu.getCarried()));
-        AbstractContainerScreen<?> screen = mc.screen instanceof AbstractContainerScreen<?> container
-            && container.getMenu() == menu ? container : null;
+        AbstractContainerScreen<?> screen = backingScreen(mc);
+        snapshot.addProperty("storage_geometry_screen_class",screen==null ? "" : screen.getClass().getName());
+        snapshot.addProperty("storage_overlay",mc.screen instanceof RecipeScreen);
         int left = screen == null ? 0 : screen.getGuiLeft();
         int top = screen == null ? 0 : screen.getGuiTop();
         Map<Integer, Integer> storage = screen == null ? Map.of() : storageCells(mc, menu);
@@ -630,6 +787,7 @@ public final class JournalContractClient {
             response.addProperty("elapsed_ticks", tick - p.start);
             response.addProperty("server_sync_observed", p.syncTick >= 0);
             response.addProperty("stable_ticks", p.stable);
+            if(p.foreignEmi!=null)response.add("foreign_emi",p.foreignEmi.observation(mc));
             if (p.pagination != null) {
                 response.add("pagination_all", p.pagination.observation());
                 response.addProperty("pagination_all_passed", p.pagination.complete);

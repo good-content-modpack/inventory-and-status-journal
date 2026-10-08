@@ -106,6 +106,8 @@ public final class JournalContract {
         Map<String, Long> beforeClient; CraftingRecipe clientRecipe; Map<String, Long> reopenLedger;
         ItemStack oldBag; String oldBagKey; UUID oldBagId; Map<Integer, ItemStack> oldBagContents;
         UUID sameNativeId; final Map<Integer, ItemStack> sameNativeBaseline = new TreeMap<>();
+        ItemStack foreignEmiReturned; int foreignEmiSource, foreignEmiDestination;
+        boolean foreignEmiBackgroundInserted;
         Session(ServerPlayer p, String run, String mode) throws Exception {
             this.p = p; this.run = run; this.mode = mode;
             initialMode=p.gameMode.getGameModeForPlayer();initialNoGravity=p.isNoGravity();initialInvulnerable=p.isInvulnerable();
@@ -482,6 +484,65 @@ public final class JournalContract {
             for(int i=0;i<9;i++)require(ItemStack.matches(p.getInventory().getItem(i),new ItemStack(Items.STONE,64)),"blocked native transfer changed full hotbar");
             require(beforeClient.equals(ledger()),"SAME native pickup/return/blocked quickmove changed full-count/NBT ownership");
         }
+        void prepareForeignEmi(String id) {
+            p.closeContainer();
+            var bag=FixtureBackpack.equipped(p).orElseThrow().slots();
+            require(bag.getSlots()>27,"foreign EMI needs full native capacity");
+            p.openMenu(new SimpleMenuProvider((n,inv,owner)->new CraftingMenu(n,inv,ContainerLevelAccess.NULL),Component.literal("Native crafting EMI fixture")));
+            foreignEmiSource=bag.getSlots()-2;foreignEmiDestination=bag.getSlots()-1;
+            for(int i=0;i<bag.getSlots();i++) {
+                ItemStack stone=new ItemStack(Items.STONE);
+                stone.setCount(bag.getStackLimit(i,stone));bag.setStackInSlot(i,stone);
+            }
+            for(int i=0;i<9;i++)p.getInventory().setItem(i,new ItemStack(Items.STONE,64));
+            for(int i=1;i<=9;i++)p.containerMenu.getSlot(i).set(ItemStack.EMPTY);
+            p.containerMenu.setCarried(ItemStack.EMPTY);
+            bag.setStackInSlot(foreignEmiDestination,ItemStack.EMPTY);
+            clientRecipe=recipe("planks");
+            require(clientRecipe.getIngredients().stream().filter(v->!v.isEmpty()).count()==1
+                && clientRecipe.getIngredients().stream().filter(v->!v.isEmpty()).findFirst().orElseThrow().test(new ItemStack(Items.OAK_LOG)),"foreign EMI recipe does not accept one oak log");
+            foreignEmiReturned=ItemStack.EMPTY;foreignEmiBackgroundInserted=false;
+            if(id.endsWith("fill") && !id.endsWith("failed_fill")) {
+                bag.setStackInSlot(foreignEmiSource,new ItemStack(Items.OAK_LOG,2));
+                foreignEmiReturned=new ItemStack(Items.TORCH,id.endsWith("refill")?11:7);
+                foreignEmiReturned.getOrCreateTag().putString("foreign_emi_return",run+":"+id);
+                p.containerMenu.getSlot(1).set(foreignEmiReturned.copy());
+            }
+        }
+        int foreignEmiDestinationSlot() {
+            for(Slot slot:p.containerMenu.slots)if(slot instanceof com.bettercontent.betterjournalinventory.JournalBagSlot
+                && slot.getSlotIndex()==foreignEmiDestination)return slot.index;
+            throw new IllegalStateException("foreign EMI destination has no actual typed slot");
+        }
+        void assertForeignEmi(JsonObject response,String id) {
+            require(p.containerMenu instanceof CraftingMenu,"native crafting menu identity changed");
+            var observed=response.getAsJsonObject("foreign_emi");
+            require(observed!=null && !observed.get("pending_before").getAsBoolean()
+                && !observed.get("pending_query").getAsBoolean() && !observed.get("pending_final").getAsBoolean(),"foreign EMI intent leaked across query or synchronization");
+            require(observed.get("backing_identity").getAsBoolean() && observed.get("on_server").getAsBoolean(),"foreign EMI actual native overlay/server route not proven");
+            var bag=FixtureBackpack.equipped(p).orElseThrow().slots();
+            if(id.endsWith("failed_fill")) {
+                require(!observed.get("fill_result").getAsBoolean() && !observed.get("pending_after").getAsBoolean(),"failed foreign EMI fill captured intent");
+                require(beforeClient.equals(ledger()),"failed foreign EMI fill changed complete ownership");
+            } else if(id.endsWith("background")) {
+                require(foreignEmiBackgroundInserted && !observed.get("pending_after").getAsBoolean(),"background update fabricated player intent");
+                var delta=new TreeMap<String,Long>();delta.put(key(foreignEmiReturned),(long)foreignEmiReturned.getCount());
+                require(ContractLedger.matches(beforeClient,ledger(),delta),"background ordinary server insertion differs from declared delta");
+                require(ItemStack.matches(bag.getStackInSlot(foreignEmiDestination),foreignEmiReturned),"background native destination count/NBT differs");
+            } else {
+                require(observed.get("fill_result").getAsBoolean() && observed.get("pending_after").getAsBoolean()
+                    && observed.get("source_covered").getAsBoolean(),"foreign EMI did not fill from the real surplus source");
+                require(beforeClient.equals(ledger()),"foreign EMI fill changed complete count/NBT ownership");
+                require(ItemStack.matches(bag.getStackInSlot(foreignEmiDestination),foreignEmiReturned),"foreign EMI returned wrong count/NBT or destination");
+                require(ItemStack.matches(bag.getStackInSlot(foreignEmiSource),new ItemStack(Items.OAK_LOG)),"foreign EMI source quantity differs");
+                var grid=(CraftingContainer)p.containerMenu.getSlot(1).container;
+                require(clientRecipe.matches(grid,p.level()),"foreign EMI native grid does not match recipe");
+                require(ItemStack.matches(p.containerMenu.getSlot(0).getItem(),clientRecipe.assemble(grid,p.level().registryAccess())),"foreign EMI native result differs");
+                require(observed.get("destination_presented").getAsBoolean()
+                    && observed.get("initial_page").getAsInt()!=observed.get("final_page").getAsInt(),"foreign EMI returned hidden destination was not revealed");
+            }
+            if(id.endsWith("background") || id.endsWith("failed_fill"))require(observed.get("initial_page").equals(observed.get("final_page")),"background/failed fill moved storage page");
+        }
         void client(String id) throws Exception {
             if(request==null) {
                 var menu=p.containerMenu;
@@ -495,6 +556,13 @@ public final class JournalContract {
                         int logical=id.endsWith("quick_move")?27:0;Slot physical=sameNativePhysical(logical);
                         request.addProperty("slot",physical.index);request.addProperty("button",0);
                         request.addProperty("click_type",id.endsWith("quick_move")?"QUICK_MOVE":"PICKUP");
+                    }
+                    case "client.foreign_emi_fill", "client.foreign_emi_refill", "client.foreign_emi_background", "client.foreign_emi_failed_fill" -> {
+                        if(preparedClients.add(id)) {prepareForeignEmi(id);request=null;return;}
+                        beforeClient=ledger();action=id.substring("client.".length());
+                        request.addProperty("recipe_id",clientRecipe.getId().toString());
+                        if(!id.endsWith("failed_fill"))request.addProperty("destination_slot",foreignEmiDestinationSlot());
+                        if(id.endsWith("fill") && !id.endsWith("failed_fill"))request.addProperty("ingredient_bag_index",foreignEmiSource);
                     }
                     case "client.shift_canvas" -> {
                         require(menu instanceof JournalMenu,"client open did not create JournalMenu");
@@ -512,13 +580,13 @@ public final class JournalContract {
                         for(Ingredient ingredient:clientRecipe.getIngredients()) if(!ingredient.isEmpty()) JournalBagContainer.write(p,offset++,ingredient.getItems()[0].copy());
                         beforeClient=ledger();action=id.endsWith("emi_fill")?"emi_fill":"recipe_fill";request.addProperty("recipe_id",clientRecipe.getId().toString());
                     }
-                    case "client.geometry_wide", "client.geometry_compact" -> {
-                        if(preparedClients.add(id)) {
+                    case "client.geometry_native", "client.geometry_rebind" -> {
+                        if(id.endsWith("rebind") && preparedClients.add(id)) {
                             CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks().setStackInSlot(0,new ItemStack(item("sophisticatedbackpacks:netherite_backpack")));
                             com.bettercontent.betterjournalinventory.PortableStorageAccess.ensureInitialized(p);
                             request=null;return; // Allow the production stale-binding close/reopen lifecycle.
                         }
-                        action="resize";request.addProperty("width",id.endsWith("wide")?1920:1280);request.addProperty("height",id.endsWith("wide")?1080:720);
+                        action="snapshot"; // Observe the unchanged native viewport; never resize the OS window.
                     }
                     case "client.oversized_snapshot" -> {
                         if(preparedClients.add(id)) {
@@ -590,6 +658,7 @@ public final class JournalContract {
                                 require(slot.get("reachable").getAsBoolean(),"crafted output destination not geometrically reachable");
                             }
                             case "client.native_same_pickup", "client.native_same_return", "client.native_same_quick_move" -> assertSameNative(response.getAsJsonObject("snapshot"),id);
+                            case "client.foreign_emi_fill", "client.foreign_emi_refill", "client.foreign_emi_background", "client.foreign_emi_failed_fill" -> assertForeignEmi(response,id);
                             case "client.reopen" -> require(reopenLedger.equals(ledger()),"client close/reopen lost contents");
                             case "client.number_swap" -> require(beforeClient.equals(ledger())&&p.getInventory().getItem(3).is(Items.TORCH),"client swap accounting/outcome");
                             case "client.emi_fill", "client.recipe_fill" -> {
@@ -598,9 +667,10 @@ public final class JournalContract {
                                 require(clientRecipe.matches(grid,p.level()),"recipe fill produced wrong grid");
                                 require(ItemStack.matches(p.containerMenu.getSlot(JournalMenu.RESULT).getItem(),clientRecipe.assemble(grid,p.level().registryAccess())),"recipe fill produced wrong result");
                             }
-                            case "client.geometry_wide", "client.geometry_compact" -> {
-                                var observed=response.getAsJsonObject("snapshot");boolean wide=id.endsWith("wide");
-                                require(observed.get("viewport_width").getAsInt()==(wide?1920:1280)&&observed.get("viewport_height").getAsInt()==(wide?1080:720),"native viewport resize not applied");
+                            case "client.geometry_native", "client.geometry_rebind" -> {
+                                var observed=response.getAsJsonObject("snapshot");
+                                require(observed.get("viewport_width").getAsInt()>0 && observed.get("viewport_height").getAsInt()>0,"native viewport observation missing");
+                                if(id.endsWith("rebind"))require(FixtureBackpack.equipped(p).orElseThrow().stack().is(item("sophisticatedbackpacks:netherite_backpack")),"native geometry tier replacement not observed");
                                 for(int i=0;i<JournalMenu.BAG_START;i++)require(observed.getAsJsonArray("slots").get(i).getAsJsonObject().get("reachable").getAsBoolean(),"fixed inventory slot not reachable at acceptance resolution: "+i);
                                 require(observed.get("storage_pages").getAsInt()>0,"full storage has no accessible pages");
                             }
@@ -651,6 +721,14 @@ public final class JournalContract {
         }
         void barrier(String incomingRun,String id) throws Exception {
             require(run.equals(incomingRun)&&request!=null&&request.get("request_id").getAsString().equals(id)&&acknowledged.add(id),"stale/duplicate barrier rejected");
+            if(id.equals("client.foreign_emi_background")) {
+                require(!foreignEmiBackgroundInserted,"duplicate background insertion");
+                foreignEmiReturned=new ItemStack(Items.TORCH,5);
+                foreignEmiReturned.getOrCreateTag().putString("foreign_emi_background",run);
+                var bag=FixtureBackpack.equipped(p).orElseThrow().slots();
+                require(bag.insertItemOnlyToSlot(foreignEmiDestination,foreignEmiReturned.copy(),false).isEmpty(),"background native insertion rejected");
+                foreignEmiBackgroundInserted=true;p.containerMenu.broadcastChanges();
+            }
             var ack=new JsonObject();ack.addProperty("run_id",run);ack.addProperty("request_id",id);ack.addProperty("minimum_state_id",p.containerMenu.getStateId());ack.add("snapshot",snapshot());
             atomic(dir.resolve("sync-"+p.getGameProfile().getName()+".json"),ack);
         }
