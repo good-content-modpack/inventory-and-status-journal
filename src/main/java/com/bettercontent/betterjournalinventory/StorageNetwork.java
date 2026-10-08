@@ -49,7 +49,10 @@ public final class StorageNetwork {
         for(int i=0;i<items.size();i++)copy.add(wireItem(i,items.get(i)));
         return List.copyOf(copy);
     }
-    public record OpenBinding(int menu, StorageBinding binding, net.minecraft.nbt.CompoundTag upgrades, net.minecraft.nbt.CompoundTag settings) {}
+    public record OpenBinding(int menu, StorageBinding binding, SurplusInstaller.Allocation allocation,
+                              net.minecraft.nbt.CompoundTag upgrades, net.minecraft.nbt.CompoundTag settings) {
+        public OpenBinding { java.util.Objects.requireNonNull(allocation).validate(binding); }
+    }
     public record Ready(int menu, StorageBinding binding) {}
     public record Count(int slot, ItemStack identity, int quantity) {}
     public record Counts(int menu, StorageBinding binding, int state, List<Count> slots) {}
@@ -58,8 +61,12 @@ public final class StorageNetwork {
     private static final Map<AbstractContainerMenu,String> CONFIG_SENT=new WeakHashMap<>();
     public static void register() {
         JournalUi.CHANNEL.messageBuilder(OpenBinding.class,2,NetworkDirection.PLAY_TO_CLIENT)
-            .encoder((p,b)->{b.writeVarInt(p.menu);p.binding.write(b);b.writeNbt(p.upgrades);b.writeNbt(p.settings);})
-            .decoder(b->new OpenBinding(b.readVarInt(),StorageBinding.read(b),java.util.Objects.requireNonNull(b.readNbt()),java.util.Objects.requireNonNull(b.readNbt())))
+            .encoder((p,b)->{b.writeVarInt(p.menu);p.binding.write(b);
+                b.writeVarInt(p.allocation.start());b.writeVarInt(p.allocation.first());b.writeVarInt(p.allocation.count());b.writeBoolean(p.allocation.nativeOwnBag());
+                b.writeNbt(p.upgrades);b.writeNbt(p.settings);})
+            .decoder(b->new OpenBinding(b.readVarInt(),StorageBinding.read(b),
+                new SurplusInstaller.Allocation(b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean()),
+                java.util.Objects.requireNonNull(b.readNbt()),java.util.Objects.requireNonNull(b.readNbt())))
             .consumerMainThread((p,c)->{StorageClientNetwork.open(p);c.get().setPacketHandled(true);}).add();
         JournalUi.CHANNEL.messageBuilder(Ready.class,3,NetworkDirection.PLAY_TO_SERVER)
             .encoder((p,b)->{b.writeVarInt(p.menu);p.binding.write(b);})
@@ -85,14 +92,15 @@ public final class StorageNetwork {
     private static void sendConfiguration(ServerPlayer player,AbstractContainerMenu menu) {
         StorageBinding binding=StorageTransfers.binding(menu);
         if(binding==null || !binding.equals(PortableStorageAccess.binding(player)))return;
+        var allocation=SurplusInstaller.allocation(menu,player,binding);
         var config=NativeStorageConfiguration.capture(player,binding);
         String fingerprint;
         try { fingerprint=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-            .digest((binding.toString()+"|"+config.upgrades()+"|"+config.settings()).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+            .digest((binding.toString()+"|"+allocation+"|"+config.upgrades()+"|"+config.settings()).getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
         catch(java.security.NoSuchAlgorithmException exception){throw new IllegalStateException(exception);}
         if(fingerprint.equals(CONFIG_SENT.get(menu)))return;
         CONFIG_SENT.put(menu,fingerprint);
-        JournalUi.CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new OpenBinding(menu.containerId,binding,config.upgrades(),config.settings()));
+        JournalUi.CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new OpenBinding(menu.containerId,binding,allocation,config.upgrades(),config.settings()));
     }
     public static void sendCounts(AbstractContainerMenu menu) {
         if(!(StorageTransfers.owner(menu) instanceof ServerPlayer player))return;

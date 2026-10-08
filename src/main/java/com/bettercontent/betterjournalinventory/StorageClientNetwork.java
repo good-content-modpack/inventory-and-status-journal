@@ -15,26 +15,43 @@ public final class StorageClientNetwork {
     private static final java.util.Map<Integer,Integer> waiting=new java.util.HashMap<>();
     /** At most one deferred server-authored wire update per pending descriptor, never an inventory authority. */
     private static final java.util.Map<Integer,StorageNetwork.Counts> deferredCounts=new java.util.HashMap<>();
+    private static final org.slf4j.Logger LOGGER=org.slf4j.LoggerFactory.getLogger("better_journal_inventory/binding");
     private StorageClientNetwork() {}
+    /** Read-only diagnostics: descriptor UUID is not substituted for the actual current Curios UUID. */
+    public static String bindingDiagnostic(StorageNetwork.OpenBinding packet) {
+        var mc=Minecraft.getInstance();
+        var menu=mc.player==null ? null : packet.menu()==0 ? mc.player.inventoryMenu : mc.player.containerMenu;
+        var nativeId=menu instanceof net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase<?> nativeMenu
+            ? nativeMenu.getStorageWrapper().getContentsUuid().orElse(null) : null;
+        var curioId=mc.player==null ? null : PortableBackpack.equipped(mc.player).map(PortableBackpack.Access::id).orElse(null);
+        return "menu="+packet.menu()+" descriptor="+packet.binding()+" allocation="+packet.allocation()
+            +" nativeUUID="+nativeId+" currentCuriosUUID="+curioId;
+    }
     public static void open(StorageNetwork.OpenBinding packet) {
         if(prepare(packet)) {
             pending.remove(packet.menu());waiting.remove(packet.menu());
             var counts=deferredCounts.remove(packet.menu());if(counts!=null)counts(counts);
             return;
         }
-        pending.put(packet.menu(),packet);waiting.put(packet.menu(),0);
+        var previous=pending.get(packet.menu());
+        if(previous==null || !previous.binding().equals(packet.binding()) || !previous.allocation().equals(packet.allocation())) {
+            waiting.put(packet.menu(),0); // Configuration refreshes in the same allocation cannot extend the deadline.
+            if(packet.allocation().nativeOwnBag()) LOGGER.info("journal-native-binding-wait {}",bindingDiagnostic(packet));
+        }
+        pending.put(packet.menu(),packet);
     }
     private static boolean prepare(StorageNetwork.OpenBinding packet) {
         var mc=Minecraft.getInstance();if(mc.player==null)return false;
         var menu=packet.menu()==0 ? mc.player.inventoryMenu : mc.player.containerMenu;
         if(menu.containerId!=packet.menu())return false;
         if(menu instanceof JournalMenu journal && !journal.binding().equals(packet.binding()))return true;
+        if((packet.menu()==0 || menu instanceof JournalMenu) && !packet.allocation().equals(SurplusInstaller.Allocation.empty()))return false;
         if(!NativeStorageConfiguration.applyClient(mc.player,packet.binding(),packet.upgrades(),packet.settings()))return false;
         if(packet.menu()==0) {
             ((JournalMenus.SurplusAccess)menu).betterjournalinventory$setBinding(packet.binding(),0,0);
             StorageTransfers.bindOwner(menu,mc.player);
-        } else if(!(menu instanceof JournalMenu) && !SurplusInstaller.install(menu,mc.player,packet.binding())
-            && !packet.binding().equals(StorageTransfers.binding(menu)))return true;
+        } else if(!(menu instanceof JournalMenu)
+            && !SurplusInstaller.installClient(menu,mc.player,packet.binding(),packet.allocation()))return false;
         JournalUi.CHANNEL.sendToServer(new StorageNetwork.Ready(packet.menu(),packet.binding()));
         return true;
     }
@@ -46,7 +63,14 @@ public final class StorageClientNetwork {
             var packet=iterator.next().getValue();
             if(waiting.merge(packet.menu(),1,Integer::sum)>200){
                 iterator.remove();waiting.remove(packet.menu());deferredCounts.remove(packet.menu());
-                if(mc.player.containerMenu.containerId==packet.menu())mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Backpack configuration is not synchronized; reopen this container."),false);
+                if(mc.player.containerMenu.containerId==packet.menu()) {
+                    LOGGER.info("journal-native-binding-timeout {}",bindingDiagnostic(packet));
+                    mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Backpack configuration is not synchronized; reopen this container."),false);
+                    if(packet.menu()!=0 && !(mc.player.containerMenu instanceof JournalMenu)) {
+                        if(mc.screen instanceof AbstractContainerScreen<?> screen && screen.getMenu()==mc.player.containerMenu) screen.onClose();
+                        else mc.player.closeContainer(); // Ordinary close packet; never redirect a stale native wrapper.
+                    }
+                }
                 continue;
             }
             if(!prepare(packet))continue;

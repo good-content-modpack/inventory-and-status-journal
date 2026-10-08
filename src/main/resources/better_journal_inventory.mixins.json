@@ -4,7 +4,8 @@
   "package": "com.bettercontent.betterjournalinventory.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "better_journal_inventory.refmap.json",
-  "mixins": ["MenuSlotAdder", "StorageExtraSlotAppender", "CraftingGridInvoker", "InventoryFaceMixin", "InventoryFaceSlotMixin", "PlayerForgeCapabilityMixin", "AbstractContainerMenuSurplusMixin", "StorageMenuJournalMixin", "StorageSlotWireMixin", "StorageContentWireMixin"],
+  "mixins": ["MenuSlotAdder", "StorageExtraSlotAppender", "CraftingGridInvoker", "InventoryFaceMixin", "InventoryFaceSlotMixin", "PlayerForgeCapabilityMixin",
+    "NativeEquippedOpenSyncMixin", "AbstractContainerMenuSurplusMixin", "StorageMenuJournalMixin", "StorageSlotWireMixin", "StorageContentWireMixin"],
   "client": ["SlotPositionAccessor", "EditBoxStyleAccessor", "ClientInstallMixin", "JournalDirtBackgroundMixin", "JournalListBackgroundMixin", "CreateWorldTabBarMixin", "CreateWorldTabButtonMixin", "JournalButtonTextMixin", "ContainerScreenPagingMixin", "StorageIntentMixin", "StorageEmiIntentMixin", "StoragePredictionWireMixin", "StorageCountTextMixin"],
   "injectors": {"defaultRequire": 1}
 }

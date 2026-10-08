@@ -373,7 +373,14 @@ public final class JournalContract {
                     var context=new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContext.Item("main",8);
                     var provider=new SimpleMenuProvider((n,inv,owner)->new net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer(n,owner,context),Component.literal("Native backpack contract fixture"));
                     net.minecraftforge.network.NetworkHooks.openScreen(p,provider,context::toBuffer);
-                    var host=p.containerMenu;p.getInventory().setItem(0,new ItemStack(Items.TORCH,6));var before=ledger();int source=-1;
+                    var host=p.containerMenu;
+                    var nativeMenu=(net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase<?>)host;
+                    for(int u=0;u<nativeMenu.upgradeSlots.size();u++) {
+                        Slot control=nativeMenu.upgradeSlots.get(u);
+                        require(control.index==nativeMenu.getFirstUpgradeSlot()+u && host.getSlot(control.index)==control,
+                            "native upgrade control identity overlaps appended storage");
+                    }
+                    p.getInventory().setItem(0,new ItemStack(Items.TORCH,6));var before=ledger();int source=-1;
                     for(Slot s:host.slots)if(s.container==p.getInventory()&&s.getSlotIndex()==0){source=s.index;break;}
                     require(source>=0,"native backpack hotbar missing");host.clicked(source,0,ClickType.QUICK_MOVE,p);
                     require(before.equals(ledger())&&p.getInventory().getItem(0).isEmpty(),"native backpack transfer destination/accounting");

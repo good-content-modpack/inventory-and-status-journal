@@ -42,7 +42,7 @@ import java.util.UUID;
 public class JournalUi {
     static final String ID = "better_journal_inventory";
     static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(new ResourceLocation(ID, "actions"),
-        () -> "5", "5"::equals, "5"::equals);
+        () -> "6", "6"::equals, "6"::equals);
     static final Map<UUID, ItemStack> TRASH = new HashMap<>();
 
     public JournalUi() {
