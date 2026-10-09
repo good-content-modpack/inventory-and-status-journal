@@ -97,6 +97,20 @@ class CombinedNativeBoundaryTest {
         assertTrue(equipment.x + equipment.width < 485 - 18);
         assertTrue(485 - 40 + 17 < equipment.x + equipment.width); // compact final Curio/offhand
     }
+    @Test void nativePlayerPositioningExcludesAppendedEquipmentWithoutChangingMenuCount() throws Exception {
+        for (int storage : List.of(27, 120, 216)) {
+            int actualMenuInventorySize = storage + 36 + 17;
+            int screenOnlySize = CombinedInventoryLayout.playerLayoutInventorySize(actualMenuInventorySize, 17);
+            assertEquals(storage, screenOnlySize - 36);
+            assertEquals(storage + 27, screenOnlySize - 36 + 27); // native hotbar slot zero
+            assertEquals(actualMenuInventorySize, screenOnlySize + 17); // menu accounting unchanged
+        }
+        assertEquals(156, CombinedInventoryLayout.playerLayoutInventorySize(156, 0));
+        String screen = source("mixin/NativeCombinedScreenMixin.java");
+        assertTrue(screen.contains("@Redirect(method = \"updatePlayerSlotsPositions\""));
+        assertTrue(screen.contains("require = 2"));
+        assertFalse(source("mixin/NativeCombinedCoreMenuMixin.java").contains("playerLayoutInventorySize"));
+    }
     @Test void openTargetsOnlyStandardEquippedSlotAndExistingIdentity() throws Exception {
         String opening = source("NativeInventoryOpening.java");
         assertTrue(opening.contains("new BackpackOpenMessage(0, \"better_backpack\", \"curios\")"));

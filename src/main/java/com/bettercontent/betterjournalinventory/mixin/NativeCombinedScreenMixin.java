@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -40,6 +41,14 @@ public abstract class NativeCombinedScreenMixin extends AbstractContainerScreen<
     private int journal$backgroundLeft(int centered) { return combined() == null ? centered : leftPos; }
     @ModifyVariable(method = "renderBg", at = @At("STORE"), index = 6, remap = true, require = 1)
     private int journal$backgroundTop(int centered) { return combined() == null ? centered : topPos; }
+    // Core appends extra slots after player inventory, but its screen positions the last 36.
+    // Adapt the count ONLY in that positioning routine; leave menu indices/slot groups untouched.
+    @Redirect(method = "updatePlayerSlotsPositions", at = @At(value = "INVOKE", target = "Lnet/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase;getInventorySlotsSize()I"), require = 2)
+    private int journal$playerLayoutInventorySize(StorageContainerMenuBase<?> nativeMenu) {
+        var access = combined();
+        return access == null ? nativeMenu.getInventorySlotsSize()
+            : CombinedInventoryLayout.playerLayoutInventorySize(nativeMenu.getInventorySlotsSize(), access.equipmentSlots().size());
+    }
     @Inject(method = {"updateExtraSlotsPositions", "updateUpgradeSlotsPositions"}, at = @At("RETURN"))
     private void positionAfterNativeReconstruction(CallbackInfo ci) { positionPersonalSlots(); }
     private void positionPersonalSlots() {
