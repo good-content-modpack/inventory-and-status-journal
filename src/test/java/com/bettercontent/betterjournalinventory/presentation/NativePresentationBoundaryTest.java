@@ -13,17 +13,17 @@ class NativePresentationBoundaryTest {
     @Test void allCustomStorageFixtureImplementationAndBuildRoutesAreRemoved() throws Exception {
         assertFalse(Files.exists(Path.of("src/testSupport")));
         String build=Files.readString(Path.of("build.gradle.kts"));
-        for(String token:List.of("sourceSets.create", "testSupportJar", "reobfTestSupportJar", "verifyTestSupportIsolation", "sophisticated-backpacks", "sophisticated-core", "untamed-wilds"))assertFalse(build.contains(token),token);
+        for(String token:List.of("sourceSets.create", "testSupportJar", "reobfTestSupportJar", "verifyTestSupportIsolation", "untamed-wilds"))assertFalse(build.contains(token),token);
     }
-    @Test void noCommonInventoryMixinsRegistered() throws Exception {
+    @Test void onlyScopedNativeMenuIntegrationsRegistered() throws Exception {
         String json=Files.readString(Path.of("src/main/resources/better_journal_inventory.mixins.json"));
-        assertTrue(json.contains("\"mixins\": []"));
+        for (String name : List.of("NativeBackpackContextAccess", "NativeCombinedCoreMenuMixin", "NativeCombinedBackpackMenuMixin", "NativeEquippedOpenGuardMixin", "PersonalCraftingSourceMetadataMixin")) assertTrue(json.contains(name), name);
         for(String name:List.of("InventoryFace","PlayerForgeCapability","Surplus","StoragePrediction","StorageContent","StorageSlot","MenuSlotAdder","CraftingGridInvoker"))assertFalse(json.contains(name),name);
     }
     @Test void noInventoryChannelOrOpenKeyReplacement() throws Exception {
         String entry=Files.readString(MAIN.resolve("JournalUi.java")),client=Files.readString(MAIN.resolve("JournalClient.java"));
         for(String token:List.of("SimpleChannel","OpenJournal","messageBuilder","TRASH","SORT","STACK","RESTORE"))assertFalse(entry.contains(token),token);
-        assertFalse(client.contains("keyInventory"));assertFalse(client.contains("getMenu().slots"));assertFalse(client.contains("setX("));
+        assertFalse(client.contains("keyInventory"));assertFalse(client.contains("getMenu().slots"));assertFalse(client.contains("slot.x ="));assertFalse(client.contains("slot.y ="));
     }
     @Test void emiRegistersOnlyPresentationExclusion() throws Exception {
         String plugin=Files.readString(MAIN.resolve("JournalEmiPlugin.java"));
@@ -44,6 +44,7 @@ class NativePresentationBoundaryTest {
     }
     @Test void nativeClicksOutsidePanelNotConsumed() throws Exception {
         String source=Files.readString(MAIN.resolve("JournalClient.java"));
-        assertTrue(source.contains("!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())"));assertTrue(source.contains("tabSafe"));assertTrue(source.contains("w.visible && r.intersects"));
+        assertTrue(source.contains("panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())"));assertTrue(source.contains("tabSafe"));assertTrue(source.contains("w.visible && r.intersects"));
+        assertTrue(source.contains("compactPage==Page.EMI"));
     }
 }

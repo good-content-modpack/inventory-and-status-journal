@@ -58,16 +58,27 @@ public final class JournalClient {
     static final int RULE=0xff987750, FIELD=0xff263a30, GREEN=0xcc243b2e;
     private static final ResourceLocation ASPECT_BADGES=new ResourceLocation("better_survival_physiology","textures/gui/aspect_badges.png");
     private static int recordScroll;
-    private static boolean collapsedOpen;
+    private enum Page { INVENTORY, RECORD, EMI }
+    private static Page compactPage = Page.INVENTORY;
+    public static java.awt.Rectangle availableCenterBounds(int width, int height) {
+        int reserve = width >= 852 ? 316 : 8;
+        return new java.awt.Rectangle(reserve, 8, Math.max(1, width - 2 * reserve), Math.max(1, height - 16));
+    }
     private record Layout(int x,int y,int width,int height,int centerX,int centerWidth,int emiX,int emiWidth) {
         static Layout forScreen(Screen screen) {
             AbstractContainerScreen<?> nativeScreen=(AbstractContainerScreen<?>)screen;
-            int left=nativeScreen.getGuiLeft();
-            for(var child:screen.children()) if(child instanceof AbstractWidget widget && widget.visible)left=Math.min(left,widget.getX());
-            int available=Math.max(0,left-12);
-            if(available>=220)return new Layout(6,8,Math.min(300,available),screen.height-16,nativeScreen.getGuiLeft(),nativeScreen.getXSize(),0,0);
-            int width=Math.min(300,screen.width-16);
-            return new Layout(8,32,width,Math.max(1,screen.height-40),nativeScreen.getGuiLeft(),nativeScreen.getXSize(),0,0);
+            int left=nativeScreen.getGuiLeft(), right=left+nativeScreen.getXSize();
+            if(screen instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener recipe && recipe.getRecipeBookComponent().isVisible()) left-=177;
+            for(var child:screen.children()) if(child instanceof AbstractWidget widget && widget.visible) {
+                left=Math.min(left,widget.getX()); right=Math.max(right,widget.getX()+widget.getWidth());
+            }
+            int available=Math.min(left-16,screen.width-right-16);
+            if(available>=220) {
+                int width=Math.min(300,available);
+                return new Layout(left-8-width,8,width,Math.max(1,screen.height-16),left,right-left,right+8,width);
+            }
+            int width=Math.max(1,Math.min(300,screen.width-16)), x=(screen.width-width)/2;
+            return new Layout(x,32,width,Math.max(1,screen.height-40),left,right-left,x,width);
         }
         int contentX(){return x+12;}
         int innerWidth(){return width-24;}
@@ -75,24 +86,34 @@ public final class JournalClient {
         int secondX(){return contentX()+columnWidth()+10;}
     }
     private JournalClient(){}
-    static boolean owned(Screen s){return s instanceof AbstractContainerScreen<?> && JournalPresentationConfig.ENABLED.get();}
-    static boolean compact(Screen s){return owned(s) && Layout.forScreen(s).x()==8;}
-    static boolean showRecord(Screen s){return owned(s) && (!compact(s)||collapsedOpen);}
+    static boolean owned(Screen s){return s instanceof AbstractContainerScreen<?> && JournalPresentationConfig.ENABLED.get()
+        && (s instanceof InventoryScreen || s.getClass().getName().startsWith("top.theillusivec4.curios.client.gui.CuriosScreen") || NativeCombinedInventory.isCombined(s));}
+    static boolean compact(Screen s){return owned(s) && Layout.forScreen(s).y()==32;}
+    static boolean showRecord(Screen s){return owned(s) && (!compact(s)||compactPage==Page.RECORD);}
+    static boolean showEmi(Screen s){return owned(s) && (!compact(s)||compactPage==Page.EMI);}
+    static int panelTop(Screen s){return Layout.forScreen(s).y();}
+    static int panelHeight(Screen s){return Layout.forScreen(s).height();}
+    static int centerWidth(Screen s){return Layout.forScreen(s).centerWidth();}
+    static int emiPanelX(Screen s){return Layout.forScreen(s).emiX();}
+    static int emiPanelWidth(Screen s){return Layout.forScreen(s).emiWidth();}
+    static int emiContentWidth(Screen s){return Math.max(18,(emiPanelWidth(s)-24)/18*18);}
+    static int emiContentX(Screen s){return emiPanelX(s)+(emiPanelWidth(s)-emiContentWidth(s))/2;}
+    static int emiRightInset(Screen s){return showEmi(s)?Math.max(0,s.width-emiContentX(s)-emiContentWidth(s)):s.width;}
     public static boolean managesBodyPanel(Screen s){return owned(s);}
     public static java.awt.Rectangle panelBounds(Screen s){
         if(!owned(s))return new java.awt.Rectangle();
-        Layout l=Layout.forScreen(s);return showRecord(s)?new java.awt.Rectangle(l.x(),l.y(),l.width(),l.height()):new java.awt.Rectangle(8,8,80,20);
+        Layout l=Layout.forScreen(s);return showRecord(s)?new java.awt.Rectangle(l.x(),l.y(),l.width(),l.height()):new java.awt.Rectangle(8,8,100,20);
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void init(ScreenEvent.Init.Post event){
         ClientRevivalInput.setJournalPanelHost(JournalClient::managesBodyPanel);
         com.bettercontent.betterrpgprogression.client.ui.InventoryStatsOverlay.setJournalPanelHost(JournalClient::managesBodyPanel);
         if(!owned(event.getScreen()))return;
-        collapsedOpen=false;recordScroll=0;ClientRevivalInput.openOwnBody();
-        if(compact(event.getScreen()) && tabSafe(event.getScreen()))event.addListener(net.minecraft.client.gui.components.Button.builder(Component.literal("RECORD"),b->collapsedOpen=!collapsedOpen).bounds(8,8,80,20).build());
+        compactPage=Page.INVENTORY;recordScroll=0;ClientRevivalInput.openOwnBody();
+        if(compact(event.getScreen()) && tabSafe(event.getScreen()))event.addListener(net.minecraft.client.gui.components.Button.builder(Component.literal("RECORD / EMI"),b->compactPage=Page.values()[(compactPage.ordinal()+1)%3]).bounds(8,8,100,20).build());
     }
     private static boolean tabSafe(Screen s){
-        var c=(AbstractContainerScreen<?>)s;var r=new java.awt.Rectangle(8,8,80,20);
+        var c=(AbstractContainerScreen<?>)s;var r=new java.awt.Rectangle(8,8,100,20);
         if(r.intersects(new java.awt.Rectangle(c.getGuiLeft(),c.getGuiTop(),c.getXSize(),c.getYSize())))return false;
         for(var child:s.children())if(child instanceof AbstractWidget w && w.visible && r.intersects(new java.awt.Rectangle(w.getX(),w.getY(),w.getWidth(),w.getHeight())))return false;
         return true;
@@ -105,6 +126,7 @@ public final class JournalClient {
         g.fill(x-2,y-2,x+w+2,y,RULE);g.fill(x-2,y+h,x+w+2,y+h+2,RULE);
         g.fill(x-2,y,x,y+h,RULE);g.fill(x+w,y,x+w+2,y+h,RULE);
         if(showRecord(screen) && !compact(screen))drawRecord(g,screen,event.getGuiGraphics(),0,0,false);
+        if(showEmi(screen) && !compact(screen))drawEmiPanel(g,screen);
     }
     private static void drawRecord(GuiGraphics g,Screen screen,GuiGraphics ignored,int mx,int my,boolean input){
         Layout l=Layout.forScreen(screen);var mc=Minecraft.getInstance();
@@ -116,10 +138,12 @@ public final class JournalClient {
         g.pose().popPose();g.disableScissor();
     }
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event){
+        if(showEmi(event.getScreen()) && ModList.get().isLoaded("emi"))renderEmiNavigation(event.getGuiGraphics(),Minecraft.getInstance(),event.getScreen());
         if(showRecord(event.getScreen()))renderNutritionTooltip(event.getGuiGraphics(),Minecraft.getInstance(),Layout.forScreen(event.getScreen()),event.getMouseX(),event.getMouseY());
     }
     public static void renderCollapsedPanel(Screen screen,GuiGraphics graphics){
         if(showRecord(screen)&&compact(screen))drawRecord(graphics,screen,graphics,0,0,false);
+        if(showEmi(screen)&&compact(screen))drawEmiPanel(graphics,screen);
     }
     @SubscribeEvent public static void closing(ScreenEvent.Closing event){
         if(!owned(event.getScreen()))return;
@@ -138,22 +162,120 @@ public final class JournalClient {
             new Action("MEND",l.secondX(),l.y()+modelTop(l)+63,Math.min(92,l.columnWidth()),18,()->{var p=Minecraft.getInstance().player;if(p!=null)ClientRevivalState.get(p.getUUID()).ifPresent(MendUi::toggle);})
         );
     }
-    private static void drawAction(GuiGraphics g,Minecraft mc,Action a){g.fill(a.x(),a.y(),a.x()+a.width(),a.y()+a.height(),RULE);g.fill(a.x()+1,a.y()+1,a.x()+a.width()-1,a.y()+a.height()-1,FIELD);g.drawString(mc.font,a.label(),a.x()+4,a.y()+5,INK,false);}
-    @SubscribeEvent public static void click(ScreenEvent.MouseButtonPressed.Pre e){
-        if(!showRecord(e.getScreen()) || !panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()))return;
+    private static void drawAction(GuiGraphics g, Minecraft mc, Action a) {
+        g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + a.height(), GREEN);
+        g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + 1, RULE);
+        g.drawString(mc.font, a.label(), a.x() + (a.width() - mc.font.width(a.label())) / 2,
+            a.y() + 5, 0xfff9efd7, false);
+    }
+    private static void allocate(ClientStatDef def) {
+        var stats = ClientCache.INSTANCE.getStats();
+        if (stats.getUnspent() <= 0 || (def.getMaxPoints() >= 0 && stats.getAllocations().getOrDefault(def.getId(), 0) >= def.getMaxPoints())) return;
+        Map<String, Integer> requested = new HashMap<>(stats.getAllocations());
+        requested.merge(def.getId(), 1, Integer::sum);
+        Network.INSTANCE.sendToServer(new C2SApplyStats(requested));
+    }
+    private static void drawEmiPanel(GuiGraphics g, Screen screen) {
+        Layout l=Layout.forScreen(screen);
+        panel(g,l.emiX(),l.y(),l.emiWidth(),l.height());
+        int contentX=emiContentX(screen), contentRight=contentX+emiContentWidth(screen);
+        if(ModList.get().isLoaded("emi")) {
+            int searchY=EmiJournalBounds.searchY(screen);
+            g.fill(contentX,searchY,contentRight,searchY+17,FIELD);
+            g.fill(contentX,searchY,contentRight,searchY+1,RULE);
+            int headerY=EmiJournalBounds.indexHeaderY(screen);
+            g.fill(contentX,headerY,contentRight,headerY+18,GREEN);
+        }
+        g.drawString(Minecraft.getInstance().font,"INDEX / EMI",contentX,l.y()+9,INK,false);
+    }
+    private static void renderEmiNavigation(GuiGraphics g, Minecraft mc, Screen screen) {
+        var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
+        if (panel == null || panel.space == null) return;
+        int contentX = emiContentX(screen), contentRight = contentX + emiContentWidth(screen);
+        int sectionY = EmiJournalBounds.favoritesHeaderY(screen);
+        int favoritesY = EmiJournalBounds.favoritesY(screen);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 250);
+        // Original journal rules replace EMI's dotted empty subpanel separators.
+        g.fill(contentX, sectionY - 3, contentRight, sectionY + 3, PAPER);
+        g.fill(contentX, sectionY - 1, contentRight, sectionY, RULE);
+        g.fill(contentX, favoritesY - 3, contentRight, favoritesY + 1, PAPER);
+        g.drawString(mc.font, "FAVORITES", contentX, favoritesY - 13, INK, false);
+        var search = EmiScreenManager.search;
+        if (search != null && search.getValue().isEmpty() && !search.isFocused()) {
+            int searchY = EmiJournalBounds.searchY(screen);
+            g.fill(contentX + 2, searchY + 1, contentRight - 2, searchY + 16, FIELD);
+            g.drawString(mc.font, Component.translatable("emi.search"), search.getX(), search.getY(), INK, false);
+        }
+        if (EmiScreenManager.emi != null) {
+            g.fill(EmiScreenManager.emi.getX() - 1, EmiScreenManager.emi.getY() + 16,
+                EmiScreenManager.emi.getX() + 18, EmiScreenManager.emi.getY() + 21, PAPER);
+            journalEmiButton(g, EmiScreenManager.emi.getX(), EmiScreenManager.emi.getY(), "E", true);
+        }
+        if (EmiScreenManager.tree != null) {
+            g.fill(EmiScreenManager.tree.getX() - 1, EmiScreenManager.tree.getY() + 16,
+                EmiScreenManager.tree.getX() + 18, EmiScreenManager.tree.getY() + 21, PAPER);
+            journalEmiButton(g, EmiScreenManager.tree.getX(), EmiScreenManager.tree.getY(), "T", true);
+        }
+        journalEmiButton(g, panel.pageLeft.getX(), panel.pageLeft.getY(), "<", panel.page > 0);
+        boolean nextPage = panel.space.pageSize > 0 &&
+            panel.page < (panel.space.getStacks().size() - 1) / panel.space.pageSize;
+        journalEmiButton(g, panel.pageRight.getX(), panel.pageRight.getY(), ">", nextPage);
+        int cx = panel.cycle.getX(), cy = panel.cycle.getY();
+        g.fill(cx, cy, cx + 16, cy + 16, RULE);
+        g.fill(cx + 1, cy + 1, cx + 15, cy + 15, FIELD);
+        g.fill(cx + 4, cy + 3, cx + 9, cy + 4, INK);
+        g.fill(cx + 3, cy + 4, cx + 4, cy + 9, INK);
+        g.fill(cx + 9, cy + 4, cx + 10, cy + 9, INK);
+        g.fill(cx + 4, cy + 9, cx + 9, cy + 10, INK);
+        g.fill(cx + 9, cy + 9, cx + 11, cy + 11, INK);
+        g.fill(cx + 11, cy + 11, cx + 13, cy + 13, INK);
+        g.pose().popPose();
+    }
+    private static void journalEmiButton(GuiGraphics g, int x, int y, String symbol, boolean enabled) {
+        g.fill(x, y, x + 16, y + 16, RULE);
+        g.fill(x + 1, y + 1, x + 15, y + 15, FIELD);
+        var font = Minecraft.getInstance().font;
+        g.drawString(font, symbol, x + 8 - font.width(symbol) / 2, y + 4,
+            enabled ? INK : MUTED, false);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void click(ScreenEvent.MouseButtonPressed.Pre e){
+        // EMI's MouseMixin handles actual EMI actions before the wrapped native
+        // screen callback. Unhandled modal clicks must not reach native slots.
+        if(compact(e.getScreen()) && compactPage!=Page.INVENTORY) {
+            if(tabSafe(e.getScreen()) && new java.awt.Rectangle(8,8,100,20).contains(e.getMouseX(),e.getMouseY()))return;
+            if(!showRecord(e.getScreen())) { e.setCanceled(true); return; }
+        }
+        if(!showRecord(e.getScreen()))return;
+        if(!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())) { if(compact(e.getScreen()))e.setCanceled(true); return; }
+        if(e.getButton()!=0){if(compact(e.getScreen()))e.setCanceled(true);return;}
         Layout l=Layout.forScreen(e.getScreen());double y=e.getMouseY()+recordScroll;
+        var defs=ClientCache.INSTANCE.getDefs();
+        for(int i=0;i<Math.min(8,defs.size());i++) {
+            int bx=l.contentX()+5+(i%2)*(l.innerWidth()/2), by=l.y()+62+(i/2)*13;
+            if(e.getMouseX()>=bx && e.getMouseX()<bx+27 && y>=by && y<by+12){allocate(defs.get(i));e.setCanceled(true);return;}
+        }
         for(Action a:actions(l))if(a.contains(e.getMouseX(),y)){a.run().run();e.setCanceled(true);return;}
         if(compact(e.getScreen()) && panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()))e.setCanceled(true);
     }
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void release(ScreenEvent.MouseButtonReleased.Pre e){
+        if(compact(e.getScreen()) && compactPage!=Page.INVENTORY)e.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void drag(ScreenEvent.MouseDragged.Pre e){
+        if(compact(e.getScreen()) && compactPage!=Page.INVENTORY)e.setCanceled(true);
+    }
     @SubscribeEvent public static void scroll(ScreenEvent.MouseScrolled.Pre e){
-        if(!showRecord(e.getScreen())||!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()))return;
+        if(!showRecord(e.getScreen())||!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())) {
+            if(compact(e.getScreen()) && compactPage!=Page.INVENTORY && !showEmi(e.getScreen()))e.setCanceled(true);
+            return;
+        }
         Layout l=Layout.forScreen(e.getScreen());int max=Math.max(0,recordContentHeight(Minecraft.getInstance(),l)-l.height());
         recordScroll=Math.max(0,Math.min(max,recordScroll-(int)Math.signum(e.getScrollDelta())*28));e.setCanceled(true);
     }
     @SubscribeEvent public static void key(ScreenEvent.KeyPressed.Pre e){
         if(!owned(e.getScreen()))return;
-        if(compact(e.getScreen()) && e.getKeyCode()==GLFW.GLFW_KEY_J && Screen.hasControlDown() && !(e.getScreen().getFocused() instanceof EditBox) && !(ModList.get().isLoaded("emi") && dev.emi.emi.api.EmiApi.isSearchFocused())){collapsedOpen=!collapsedOpen;e.setCanceled(true);return;}
-        if(collapsedOpen&&e.getKeyCode()==GLFW.GLFW_KEY_ESCAPE){collapsedOpen=false;e.setCanceled(true);}
+        if(compact(e.getScreen()) && e.getKeyCode()==GLFW.GLFW_KEY_J && Screen.hasControlDown() && !(e.getScreen().getFocused() instanceof EditBox) && !(ModList.get().isLoaded("emi") && dev.emi.emi.api.EmiApi.isSearchFocused())){compactPage=Page.values()[(compactPage.ordinal()+1)%3];e.setCanceled(true);return;}
+        if(compact(e.getScreen()) && compactPage!=Page.INVENTORY && e.getKeyCode()==GLFW.GLFW_KEY_ESCAPE){compactPage=Page.INVENTORY;e.setCanceled(true);}
     }
     private static void panel(GuiGraphics g,int x,int y,int w,int h){g.fill(x,y,x+w,y+h,PAPER);g.fill(x,y,x+w,y+2,RULE);g.fill(x,y+h-2,x+w,y+h,RULE);g.fill(x,y,x+2,y+h,RULE);g.fill(x+w-2,y,x+w,y+h,RULE);}
     private static void divider(GuiGraphics g, Layout l, int y) { g.fill(l.contentX(), y, l.x() + l.width() - 12, y + 1, RULE); }
@@ -193,22 +315,18 @@ public final class JournalClient {
         return modelTop(l) + modelHeight(l) + 12;
     }
     private static int modelTop(Layout l) { return 198 + AspectIdentity.values().length * nutritionRowHeight(l); }
-    private static int modelHeight(Layout l) { return Math.max(110, Math.min(350, l.height() - modelTop(l) - 12)); }
+    private static int modelHeight(Layout l) { return 90; }
     private static void renderRecordModel(GuiGraphics g, Minecraft mc, Layout l) {
         if (mc.player == null) return;
-        int top = l.y() + modelTop(l), height = modelHeight(l);
+        int top = l.y() + modelTop(l);
         divider(g, l, top - 6);
-        g.drawString(mc.font, "ADVENTURER", l.contentX(), top + 3, INK, false);
-        int centerX = l.contentX() + l.columnWidth() / 2;
-        int scale = Math.max(22, Math.min(100, (height - 26) / 2));
-        InventoryScreen.renderEntityInInventoryFollowsMouse(g, centerX, top + height - 5, scale,
-            0, 0, mc.player);
+        // The native center owns the player model; preserve the original health/body column.
         int healthX = l.secondX();
         g.drawString(mc.font, "HEALTH", healthX, top + 4, INK, false);
         renderBody(g, mc, healthX, top + 25, l.columnWidth());
     }
     private static int nutritionRowHeight(Layout l) {
-        return Math.max(14, Math.min(20, (l.height() - 198) / AspectIdentity.values().length));
+        return Math.max(14, Math.min(20, (l.height() - 300) / AspectIdentity.values().length));
     }
     private static void renderStats(GuiGraphics g, Minecraft mc, Layout l) {
         var stats = ClientCache.INSTANCE.getStats();
@@ -295,7 +413,7 @@ public final class JournalClient {
             int y = l.y() + 190 + aspect.icon * rowHeight - recordScroll;
             int barX = l.contentX() + 91, barWidth = l.innerWidth() - 99;
             if (mouseY < y || mouseY >= y + rowHeight - 1 || mouseX < l.contentX() || mouseX >= l.x() + l.width() - 12) continue;
-            if (compact(mc.screen) && (mouseY < l.y() + 3 || mouseY >= l.y() + l.height() - 3)) return;
+            if (mouseY < l.y() + 3 || mouseY >= l.y() + l.height() - 3) return;
             float[] thresholds = nutritionThresholds(aspect);
             for (int i = 0; i < thresholds.length; i++) {
                 float threshold = thresholds[i];

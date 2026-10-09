@@ -10,7 +10,10 @@ group = "com.bettercontent"
 version = "0.1.0"
 base { archivesName.set("better-journal-inventory") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
-minecraft { mappings("official", "1.20.1") }
+minecraft {
+    mappings("official", "1.20.1")
+    accessTransformer(file("src/main/resources/META-INF/accesstransformer.cfg"))
+}
 repositories { mavenCentral(); maven("https://cursemaven.com") }
 fun ownedJar(repository: String, artifact: String): java.io.File {
     val staged=providers.environmentVariable("BC_CUSTOM_MOD_JAR_DIR").orNull
@@ -20,6 +23,8 @@ fun ownedJar(repository: String, artifact: String): java.io.File {
 dependencies {
     minecraft("net.minecraftforge:forge:1.20.1-47.4.22")
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
+    compileOnly(fg.deobf("curse.maven:sophisticated-backpacks-422301:7916619"))
+    compileOnly(fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
     compileOnly(fg.deobf("curse.maven:emi-580555:8081375"))
     compileOnly(fg.deobf("curse.maven:fancymenu-367706:7256735"))
@@ -38,19 +43,31 @@ tasks.named<Jar>("jar"){finalizedBy("reobfJar")}
 val verifyNativeBoundary by tasks.registering {
     dependsOn(tasks.named("reobfJar"))
     doLast {
-        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")
+        val nativeTargets=mapOf(
+            "NativeBackpackContextAccess" to "net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContext\$Item",
+            "NativeCombinedCoreMenuMixin" to "net/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase",
+            "NativeCombinedBackpackMenuMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer",
+            "NativeEquippedOpenGuardMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenMessage",
+            "NativeCombinedScreenMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase",
+            "PersonalCraftingEmiMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
+            "PersonalCraftingGridMetadataMixin" to "dev/emi/emi/registry/EmiRecipeFiller",
+            "PersonalCraftingTabsMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/UpgradeSettingsTabControl",
+            "PersonalCraftingSourceMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/common/CraftingContainerRecipeTransferHandlerServer",
+            "PersonalCraftingTransferMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiTransferRecipeMessage")
+        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")+nativeTargets.keys
         ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
             val classes=jar.entries().asSequence().filter{it.name.endsWith(".class")}.toList()
             require(classes.none{it.name.contains("journaltestsupport")||it.name.contains("nativeinventorytestsupport")||it.name.contains("runtimetestsupport")||it.name.substringAfterLast('/').startsWith("Storage")||it.name.substringAfterLast('/').startsWith("Portable")||it.name.contains("JournalMenu")||it.name.contains("JournalInventoryScreen")||it.name.contains("Surplus")||it.name.contains("BagFace")||it.name.contains("ForeignCrafting")}){"Retired inventory machinery or test fixture leaked into production"}
             classes.filter{it.name.contains("/mixin/")}.forEach { entry ->
-                require(entry.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class") in allowed){"Unexpected runtime mixin ${entry.name}"}
+                val mixinName=entry.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class")
+                require(mixinName in allowed){"Unexpected runtime mixin ${entry.name}"}
                 jar.getInputStream(entry).use { input ->
                     ClassReader(input).accept(object:ClassVisitor(Opcodes.ASM9){
                         override fun visitAnnotation(descriptor:String,visible:Boolean):AnnotationVisitor? {
                             if(descriptor!="Lorg/spongepowered/asm/mixin/Mixin;")return null
                             return object:AnnotationVisitor(Opcodes.ASM9){
                                 override fun visitArray(name:String?):AnnotationVisitor? = if(name=="value")object:AnnotationVisitor(Opcodes.ASM9){
-                                    override fun visit(name:String?,value:Any?){val target=(value as org.objectweb.asm.Type).internalName;require(!target.startsWith("net/minecraft/world/")&&!target.startsWith("net/minecraft/network/")&&!target.startsWith("net/p3pp3rf1y/")){"Gameplay/storage/network mixin target $target"}}
+                                    override fun visit(name:String?,value:Any?){val target=(value as org.objectweb.asm.Type).internalName;require(if(mixinName in nativeTargets) target==nativeTargets[mixinName] else !target.startsWith("net/minecraft/world/")&&!target.startsWith("net/minecraft/network/")&&!target.startsWith("net/p3pp3rf1y/")){"Unapproved gameplay/storage/network mixin target $target in $mixinName"}}
                                 }else null
                             }
                         }
