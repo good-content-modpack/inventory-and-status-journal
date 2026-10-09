@@ -51,7 +51,8 @@ public final class EmiJournalBounds {
 
     private EmiJournalBounds() {}
 
-    static int searchY(Screen screen) { return JournalClient.panelTop(screen) + 29; }
+    static boolean narrowHeader(Screen screen) { return JournalClient.emiPanelWidth(screen) < 180; }
+    static int searchY(Screen screen) { return JournalClient.panelTop(screen) + (narrowHeader(screen) ? 69 : 29); }
 
     static int indexHeaderY(Screen screen) {
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
@@ -74,15 +75,11 @@ public final class EmiJournalBounds {
     public static void beforeRender(ScreenEvent.Render.Pre event) {
         if (!ModList.get().isLoaded("emi")) return;
         Screen screen = event.getScreen();
-        if (!JournalClient.owned(screen)) { if (original != null) restore(); return; }
+        if (!JournalClient.owned(screen) || !JournalClient.showEmi(screen)) { if (original != null) restore(); return; }
         if (!providerRegistered) {
             EmiScreenBase.addGenericScreenBoundsProvider(candidate -> {
-                if (!JournalClient.owned(candidate)) return null;
+                if (!JournalClient.owned(candidate) || !JournalClient.showEmi(candidate)) return null;
                 var journal=(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)candidate;
-                if (JournalClient.compact(journal)) {
-                    int end = JournalClient.showEmi(journal) ? Math.max(0, JournalClient.emiPanelX(journal) - 8) : journal.width;
-                    return new Bounds(0, 0, end, journal.height);
-                }
                 return new Bounds(journal.getGuiLeft(), 8,
                     Math.max(journal.getXSize(), JournalClient.emiPanelX(journal) - journal.getGuiLeft() - 8), journal.height - 16);
             });
@@ -116,9 +113,7 @@ public final class EmiJournalBounds {
         // navigation is positioned separately in the header below.
         // EMI's screen exclusion already reserves its header above the Index.
         // Keep the additional margin small so the first ingredient row follows search.
-        int topMargin = JournalClient.compact(screen)
-            ? JournalClient.panelTop(screen) + 44
-            : Math.max(4, JournalClient.panelTop(screen) - 3);
+        int topMargin = Math.max(4, JournalClient.panelTop(screen) + (narrowHeader(screen) ? 82 : 42));
         var currentPanel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
         if (appliedScreenWidth == screen.width && appliedScreenHeight == screen.height &&
                 currentPanel != null && currentPanel.space != null) {
@@ -154,18 +149,18 @@ public final class EmiJournalBounds {
         }
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
         if (panel != null && JournalClient.showEmi(screen)) {
-            int controlsY = JournalClient.panelTop(screen) + 7;
+            int controlsY = JournalClient.panelTop(screen) + (narrowHeader(screen) ? 27 : 7);
             int rightEdge = JournalClient.emiContentX(screen) + JournalClient.emiContentWidth(screen);
             panel.pageLeft.setX(rightEdge - 54); panel.pageLeft.setY(controlsY);
             panel.pageRight.setX(rightEdge - 36); panel.pageRight.setY(controlsY);
             panel.cycle.setX(rightEdge - 18); panel.cycle.setY(controlsY);
             if (EmiScreenManager.emi != null) {
-                EmiScreenManager.emi.setX(rightEdge - 90);
-                EmiScreenManager.emi.setY(controlsY);
+                EmiScreenManager.emi.setX(narrowHeader(screen) ? JournalClient.emiContentX(screen) : rightEdge - 90);
+                EmiScreenManager.emi.setY(narrowHeader(screen) ? controlsY + 20 : controlsY);
             }
             if (EmiScreenManager.tree != null) {
-                EmiScreenManager.tree.setX(rightEdge - 72);
-                EmiScreenManager.tree.setY(controlsY);
+                EmiScreenManager.tree.setX(narrowHeader(screen) ? JournalClient.emiContentX(screen) + 18 : rightEdge - 72);
+                EmiScreenManager.tree.setY(narrowHeader(screen) ? controlsY + 20 : controlsY);
             }
         }
         if (EmiScreenManager.search != null) {
@@ -191,7 +186,7 @@ public final class EmiJournalBounds {
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || original == null) return;
         Screen screen = Minecraft.getInstance().screen;
-        if (!JournalClient.owned(screen)) restore();
+        if (!JournalClient.owned(screen) || !JournalClient.showEmi(screen)) restore();
     }
 
     private static void restore() {

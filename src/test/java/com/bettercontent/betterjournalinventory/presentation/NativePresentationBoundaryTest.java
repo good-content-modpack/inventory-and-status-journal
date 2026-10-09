@@ -44,7 +44,10 @@ class NativePresentationBoundaryTest {
     }
     @Test void nativeClicksOutsidePanelNotConsumed() throws Exception {
         String source=Files.readString(MAIN.resolve("JournalClient.java"));
-        assertTrue(source.contains("panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())"));assertTrue(source.contains("tabSafe"));assertTrue(source.contains("w.visible && r.intersects"));
-        assertTrue(source.contains("compactPage==Page.EMI"));
+        assertTrue(source.contains("panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())"));
+        assertFalse(source.contains("compactPage"));assertFalse(source.contains("tabSafe"));
+        assertTrue(source.contains("e.getButton()!=0)return"));
+        assertTrue(source.contains("snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())"));
+        assertTrue(source.contains("Panel whitespace must not become a native outside-click/drop"));
     }
 }

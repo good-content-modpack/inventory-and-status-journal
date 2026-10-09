@@ -15,7 +15,7 @@ public abstract class JournalPanelRenderMixin {
     private void journal$panel(GuiGraphics graphics,int mouseX,int mouseY,float delta,CallbackInfo callback){
         var screen=(AbstractContainerScreen<?>)(Object)this;
         graphics.pose().pushPose();
-        try{graphics.pose().translate(-screen.getGuiLeft(),-screen.getGuiTop(),0);JournalClient.renderCollapsedPanel(screen,graphics);}
+        try{graphics.pose().translate(-screen.getGuiLeft(),-screen.getGuiTop(),0);JournalClient.renderPersistentPanels(screen,graphics);}
         finally{graphics.pose().popPose();}
     }
 }

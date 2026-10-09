@@ -14,8 +14,8 @@ public final class JournalEmiPlugin implements EmiPlugin {
         registry.addGenericExclusionArea((screen,consumer)->{
             var r=JournalClient.panelBounds(screen);
             if(r.width>0 && r.height>0)consumer.accept(new Bounds(r.x,r.y,r.width,r.height));
-            if (NativeCombinedInventory.isCombined(screen) && screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> nativeScreen) {
-                var equipment = CombinedInventoryLayout.equipment(nativeScreen.getGuiLeft(), nativeScreen.getGuiTop(), screen.height);
+            if (JournalClient.showEmi(screen) && NativeCombinedInventory.isCombined(screen) && screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> nativeScreen) {
+                var equipment = CombinedInventoryLayout.equipment(CombinedInventoryLayout.equipmentLeft(nativeScreen.getGuiLeft(),nativeScreen.getXSize()), CombinedInventoryLayout.equipmentTop(nativeScreen.getGuiTop(),nativeScreen.getYSize()), screen.height);
                 consumer.accept(new Bounds(equipment.x, equipment.y, equipment.width, equipment.height));
             }
         });
