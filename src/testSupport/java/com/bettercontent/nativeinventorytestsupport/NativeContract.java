@@ -193,10 +193,19 @@ public final class NativeContract {
         }
         CraftingContainer grid(){for(var slot:p.containerMenu.slots)if(slot.container instanceof CraftingContainer c)return c;throw new IllegalStateException("native crafting grid absent");}
         int resultSlot(){for(var slot:p.containerMenu.slots)if(slot instanceof ResultSlot)return slot.index;throw new IllegalStateException("native result slot absent");}
-        CraftingRecipe findRecipe(Item result){var recipe=p.server.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream().filter(r->r.canCraftInDimensions(2,2)&&r.getResultItem(p.level().registryAccess()).is(result)).sorted(Comparator.comparing(r->r.getId().toString())).findFirst().orElseThrow(()->new IllegalStateException("native fixture recipe missing "+result));if(!p.getRecipeBook().contains(recipe)){newlyAwarded.add(recipe);p.awardRecipes(List.of(recipe));}return recipe;}
+        CraftingRecipe findRecipe(Item result){
+            String id=result==Items.OAK_PLANKS?"minecraft:oak_planks":result==Items.HONEY_BLOCK?"minecraft:honey_block":"";
+            var loaded=p.server.getRecipeManager().byKey(new net.minecraft.resources.ResourceLocation(id)).orElseThrow(()->new IllegalStateException("explicit native fixture recipe missing "+id));
+            NativeSupport.require(loaded instanceof CraftingRecipe,"fixture recipe is not native crafting "+id);var recipe=(CraftingRecipe)loaded;
+            NativeSupport.require(recipe.canCraftInDimensions(2,2)&&recipe.getResultItem(p.level().registryAccess()).is(result),"explicit native recipe shape/output changed "+id);
+            if(!p.getRecipeBook().contains(recipe)){newlyAwarded.add(recipe);p.awardRecipes(List.of(recipe));}return recipe;
+        }
         void seed(CraftingRecipe recipe,int amount){var grid=grid();int width=recipe instanceof ShapedRecipe s?s.getWidth():2;
             for(int i=0;i<recipe.getIngredients().size();i++){var ingredient=recipe.getIngredients().get(i);if(ingredient.isEmpty())continue;ItemStack value=ingredient.getItems()[0].copy();value.setCount(amount);int cell=recipe instanceof ShapedRecipe?(i/width)*grid.getWidth()+i%width:i;grid.setItem(cell,value);}
-            p.containerMenu.slotsChanged(grid);NativeSupport.require(recipe.matches(grid,p.level())&&!p.containerMenu.getSlot(resultSlot()).getItem().isEmpty(),"native seeded recipe not ready");
+            p.containerMenu.slotsChanged(grid);
+            JsonObject seed=new JsonObject();seed.addProperty("run_id",run);seed.addProperty("case_id",caseId);seed.addProperty("recipe_id",recipe.getId().toString());seed.addProperty("recipe_class",recipe.getClass().getName());seed.addProperty("grid_class",grid.getClass().getName());seed.addProperty("matches",recipe.matches(grid,p.level()));seed.add("assembled",NativeSupport.stack(recipe.assemble(grid,p.level().registryAccess())));seed.add("menu",NativeSupport.snapshot(p.containerMenu));
+            try{NativeSupport.atomic(dir.resolve(caseId+"-seed.json"),seed);}catch(Exception failure){throw new IllegalStateException("native seed evidence publication failed",failure);}
+            NativeSupport.require(recipe.matches(grid,p.level())&&!p.containerMenu.getSlot(resultSlot()).getItem().isEmpty(),"native seeded recipe not ready "+seed);
         }
         void fill(String state,ItemStack output){
             if(Set.of("full","one_output","hotbar_full","main_full").contains(state))for(int i=0;i<36;i++)if(state.equals("full")||state.equals("one_output")||state.equals("hotbar_full")&&i<9||state.equals("main_full")&&i>=9)p.getInventory().setItem(i,new ItemStack(Items.STONE,64));

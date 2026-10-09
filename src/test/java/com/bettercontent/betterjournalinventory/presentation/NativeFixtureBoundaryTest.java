@@ -20,6 +20,9 @@ class NativeFixtureBoundaryTest {
         for(String forbidden:new String[]{"seed(","setStackInSlot(","insertItem(","saveAll(","setContentsUuid(","broadcastFullState"})assertFalse(verify.contains(forbidden),forbidden);
         assertTrue(s.contains("CREATE_NEW"));assertTrue(s.contains("main.getSlots()==36"));assertTrue(s.contains("rootBefore.equals(existingContents"));assertTrue(s.contains("Integer.MAX_VALUE"));assertTrue(s.contains("full_nbt"));
     }
+    @Test void baselineRecipesAreExplicitAndPreconditionEvidenceIsRecorded()throws Exception{
+        String s=source("NativeContract");assertTrue(s.contains("minecraft:oak_planks"));assertTrue(s.contains("minecraft:honey_block"));assertFalse(s.contains("getAllRecipesFor"));assertTrue(s.contains("-seed.json"));assertTrue(s.contains("recipe.matches(grid,p.level())"));assertTrue(s.contains("recipe_class"));assertTrue(s.contains("assembled"));
+    }
     @Test void nativeInboundObserversCannotCancelOrReplacePackets()throws Exception{
         for(String name:new String[]{"NativeClientPacketMixin"}){
             String s=Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/diagnostics/"+name+".java"));assertTrue(s.contains("observePacket"));assertFalse(s.contains("cancellable=true"));assertFalse(s.contains(".cancel("));assertFalse(s.contains(".send("));
