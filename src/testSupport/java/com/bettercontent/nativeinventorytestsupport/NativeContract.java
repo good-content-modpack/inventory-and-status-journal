@@ -45,7 +45,7 @@ public final class NativeContract {
     static net.minecraft.world.item.Item item(String id){return NativeSupport.item(id);}
     static final class Session {
         final ServerPlayer p;final String run,mode;final Path dir;final JsonArray specs,rows=new JsonArray();
-        final List<ItemStack> original=new ArrayList<>();final ItemStack originalBag;final GameType originalMode;
+        final List<ItemStack> original=new ArrayList<>();final ItemStack originalBag;final GameType originalMode;final boolean originalInvulnerable;
         final Set<UUID> originalEntities=new HashSet<>();final Map<BlockPos,net.minecraft.world.level.block.state.BlockState> blocks=new HashMap<>(),placedBlocks=new HashMap<>();
         final Map<String,List<ItemStack>> originalCurios=new TreeMap<>();final List<Recipe<?>> newlyAwarded=new ArrayList<>();double attackBefore;
         int index,stage,ticks,requestTicks,barrierDue;boolean finished;JsonObject request;JsonArray packets=new JsonArray();String pendingBarrier;String caseId,action;CraftingRecipe recipe;ItemStack output;
@@ -58,10 +58,15 @@ public final class NativeContract {
             NativeSupport.require(specs.size()>0,"empty native manifest");
             NativeSupport.require(p.containerMenu==p.inventoryMenu&&p.inventoryMenu.getCarried().isEmpty(),"initial native menu/cursor not closed");
             for(int i=0;i<p.getInventory().getContainerSize();i++)original.add(p.getInventory().getItem(i).copy());
-            originalBag=backpackSlot().getStackInSlot(0).copy();originalMode=p.gameMode.getGameModeForPlayer();
+            originalBag=backpackSlot().getStackInSlot(0).copy();originalMode=p.gameMode.getGameModeForPlayer();originalInvulnerable=p.isInvulnerable();
             CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getCurios().forEach((id,s)->{List<ItemStack> saved=new ArrayList<>();for(int i=0;i<s.getStacks().getSlots();i++)saved.add(s.getStacks().getStackInSlot(i).copy());originalCurios.put(id,saved);});
             for(var entity:p.serverLevel().getEntitiesOfClass(ItemEntity.class,p.getBoundingBox().inflate(16)))originalEntities.add(entity.getUUID());
-            p.setGameMode(GameType.SURVIVAL);
+            // Isolate inventory qualification from unrelated hostile attacks, only on
+            // this disposable fixture player. Survival/instabuild authority stays native.
+            try{
+                p.setGameMode(GameType.SURVIVAL);NativeSupport.require(!p.getAbilities().instabuild,"native fixture must not gain creative item authority");p.setInvulnerable(true);
+                JsonObject isolation=new JsonObject();isolation.addProperty("run_id",run);isolation.addProperty("player",p.getUUID().toString());isolation.addProperty("game_mode",p.gameMode.getGameModeForPlayer().getName());isolation.addProperty("instabuild",p.getAbilities().instabuild);isolation.addProperty("original_invulnerable",originalInvulnerable);isolation.addProperty("fixture_invulnerable",p.isInvulnerable());NativeSupport.atomic(dir.resolve("fixture-player-isolation.json"),isolation);
+            }catch(Exception failure){p.setInvulnerable(originalInvulnerable);p.setGameMode(originalMode);throw failure;}
         }
         net.minecraftforge.items.IItemHandlerModifiable backpackSlot(){return CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks();}
         // A normal chat command costs20 spam points and decays1 per server tick.
@@ -73,6 +78,7 @@ public final class NativeContract {
         void tick(){
             ticks++;
             try{
+                NativeSupport.require(p.isAlive()&&p.server.getPlayerList().getPlayer(p.getUUID())==p&&p.isInvulnerable()&&p.gameMode.getGameModeForPlayer()==GameType.SURVIVAL&&!p.getAbilities().instabuild,"native fixture isolation breached: death/disconnect/protection/Survival authority");
                 NativeSupport.require(ticks<18000,"native contract global deadline");publishBarrier();
                 if(index==specs.size()){finish();return;}
                 if(request!=null){
@@ -177,7 +183,8 @@ public final class NativeContract {
                 int crafts=(caseId.startsWith("native.emi.")||caseId.startsWith("native.recipe_book."))?1:expectedCrafts;
                 NativeSupport.require(stored(output)-outputBefore==(long)crafts*output.getCount(),"native crafted output dropped/hidden instead of stored");
             }else{
-                NativeSupport.require(before.equals(ledger()),"native transfer/theme/observation lost or created items");
+                Map<String,Long> actual=ledger();JsonObject observation=new JsonObject();observation.addProperty("run_id",run);observation.addProperty("case_id",caseId);observation.addProperty("stage",stage);observation.addProperty("player_alive",p.isAlive());observation.addProperty("player_position",p.position().toString());observation.add("expected",NativeSupport.JSON.toJsonTree(before));observation.add("actual",NativeSupport.JSON.toJsonTree(actual));observation.add("menu",NativeSupport.snapshot(p.containerMenu));NativeSupport.atomic(dir.resolve(caseId+"."+stage+"-server-observation.json"),observation);
+                NativeSupport.require(before.equals(actual),"native transfer/theme/observation lost or created items expected="+before+" actual="+actual);
                 if(caseId.equals("native.chest")||caseId.equals("native.furnace"))NativeSupport.require(p.containerMenu.getSlot(0).getItem().isEmpty(),"native transfer inert");
                 if(caseId.startsWith("native.theme."))NativeSupport.require(noChange.equals(NativeSupport.snapshot(p.containerMenu)),"presentation/reload changed native menu/contents");
                 if(caseId.equals("native.click_sequence")&&stage==1)NativeSupport.require(p.containerMenu.getSlot(5).getItem().is(Items.OAK_PLANKS)&&p.containerMenu.getSlot(5).getItem().getCount()==48&&p.containerMenu.getSlot(2).getItem().is(Items.BOWL)&&p.containerMenu.getSlot(2).getItem().getCount()==3&&p.containerMenu.getCarried().isEmpty(),"native pickup/split/merge/number/drag/collect destination accounting differs");
@@ -264,6 +271,8 @@ public final class NativeContract {
                 NativeSupport.require(ItemStack.matches(originalBag,backpackSlot().getStackInSlot(0)),"Curios backpack restoration mismatch");
                 originalCurios.forEach((id,saved)->{var slots=restoredCurios.getStacksHandler(id).orElseThrow().getStacks();NativeSupport.require(slots.getSlots()==saved.size(),"Curios restore cardinality mismatch "+id);for(int i=0;i<saved.size();i++)NativeSupport.require(ItemStack.matches(saved.get(i),slots.getStackInSlot(i)),"Curios restoration mismatch "+id+":"+i);});
             }catch(Exception ex){cleanup="failed";LOG.error("native restoration failed",ex);}
+            finally{p.setInvulnerable(originalInvulnerable);p.setGameMode(originalMode);}
+            NativeSupport.require(p.isInvulnerable()==originalInvulnerable&&p.gameMode.getGameModeForPlayer()==originalMode,"native fixture protection/mode restoration mismatch");
             JsonObject report=new JsonObject();report.addProperty("schema","bc.native_inventory.contract.v1");report.addProperty("run_id",run);report.addProperty("player",p.getGameProfile().getName());report.addProperty("mode",mode);
             for(String key:List.of("client_sha256","server_sha256","presentation_sha256","support_sha256"))report.addProperty(key.startsWith("client")?"candidate_client_sha256":key.startsWith("server")?"candidate_server_sha256":key,NativeSupport.property(key));
             int passed=0;for(var r:rows)if(r.getAsJsonObject().get("status").getAsString().equals("passed"))passed++;

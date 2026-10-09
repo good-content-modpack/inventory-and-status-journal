@@ -39,6 +39,9 @@ class NativeFixtureBoundaryTest {
         String s=source("NativeContract");assertTrue(s.contains("barrierDue=ticks+20"));assertTrue(s.contains("ticks>=barrierDue"));
         for(String forbidden:new String[]{"setPermissionLevel","getOps()","chatSpamTickCount","setSpam","op("})assertFalse(s.contains(forbidden),forbidden);
     }
+    @Test void disposablePlayerCombatIsolationRetainsSurvivalAndRestoresProtection()throws Exception{
+        String s=source("NativeContract");assertTrue(s.contains("originalInvulnerable=p.isInvulnerable()"));assertTrue(s.contains("p.setInvulnerable(true)"));assertTrue(s.contains("!p.getAbilities().instabuild"));assertTrue(s.contains("p.isAlive()"));assertTrue(s.contains("getPlayer(p.getUUID())==p"));assertTrue(s.contains("finally{p.setInvulnerable(originalInvulnerable);p.setGameMode(originalMode);}"));assertTrue(s.contains("fixture-player-isolation.json"));assertFalse(s.contains("GameType.CREATIVE"));
+    }
     @Test void nativeInboundObserversCannotCancelOrReplacePackets()throws Exception{
         for(String name:new String[]{"NativeClientPacketMixin"}){
             String s=Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/diagnostics/"+name+".java"));assertTrue(s.contains("observePacket"));assertFalse(s.contains("cancellable=true"));assertFalse(s.contains(".cancel("));assertFalse(s.contains(".send("));
