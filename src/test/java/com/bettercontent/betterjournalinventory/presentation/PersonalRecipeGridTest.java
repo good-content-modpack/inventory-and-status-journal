@@ -6,20 +6,23 @@ import dev.emi.emi.api.stack.*;
 import dev.emi.emi.api.widget.WidgetHolder;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
-import java.lang.reflect.Proxy;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PersonalRecipeGridTest {
     private static EmiIngredient cell() {
-        return (EmiIngredient) Proxy.newProxyInstance(EmiIngredient.class.getClassLoader(), new Class<?>[]{EmiIngredient.class},
-            (proxy, method, args) -> switch (method.getName()) {
-                case "getEmiStacks" -> List.of(); case "isEmpty" -> false; case "getAmount" -> 1L;
-                case "getChance" -> 1F; case "toString" -> "test metadata cell";
-                case "hashCode" -> System.identityHashCode(proxy); case "equals" -> proxy == args[0];
-                default -> null;
-            });
+        return new EmiIngredient() {
+            public List<EmiStack> getEmiStacks() { return List.of(); }
+            public boolean isEmpty() { return false; }
+            public EmiIngredient copy() { return this; }
+            public long getAmount() { return 1; }
+            public EmiIngredient setAmount(long amount) { return this; }
+            public float getChance() { return 1; }
+            public EmiIngredient setChance(float chance) { return this; }
+            public void render(net.minecraft.client.gui.GuiGraphics g, int x, int y, float delta, int flags) {}
+            public List<net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent> getTooltip() { return List.of(); }
+        };
     }
     @Test void fourCellMetadataIsImmutableAndOtherRecipePropertiesDelegate() {
         var source = new ArrayList<>(List.of(cell(), cell(), cell(), cell()));
