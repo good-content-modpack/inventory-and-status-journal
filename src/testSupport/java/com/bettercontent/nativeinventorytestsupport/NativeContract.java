@@ -50,6 +50,7 @@ public final class NativeContract {
         final Map<String,List<ItemStack>> originalCurios=new TreeMap<>();final List<Recipe<?>> newlyAwarded=new ArrayList<>();double attackBefore;
         int index,stage,ticks,requestTicks,barrierDue;boolean finished;JsonObject request;JsonArray packets=new JsonArray();String pendingBarrier;String caseId,action;CraftingRecipe recipe;ItemStack output;
         Map<String,Long> before,delta;JsonObject noChange;long outputBefore;int expectedCrafts;
+        String pendingSeedAction;int seededAt;
         Session(ServerPlayer p,String run,String mode)throws Exception{
             this.p=p;this.run=run;this.mode=mode;dir=NativeSupport.root();
             NativeSupport.require(Set.of("sentinel","full").contains(mode),"invalid mode");
@@ -86,6 +87,7 @@ public final class NativeContract {
                     NativeSupport.atomic(dir.resolve(request.get("request_id").getAsString()+"-response.json"),response);
                     request=null;requestTicks=0;advance(response);return;
                 }
+                if(pendingSeedAction!=null){awaitSeedResult();return;}
                 prepare();
             }catch(Exception ex){
                 row(false,ex.toString());
@@ -102,8 +104,9 @@ public final class NativeContract {
                 boolean table=!caseId.startsWith("native.player.");if(table)openBlock(caseId.startsWith("native.machine.")?"tconstruct:crafting_station":"minecraft:crafting_table");
                 recipe=findRecipe(caseId.endsWith("honey")?Items.HONEY_BLOCK:Items.OAK_PLANKS);seed(recipe,3);output=recipe.assemble(grid(),p.level().registryAccess());
                 String state=caseId.substring(caseId.lastIndexOf('.')+1);fill(state,output);expectedCrafts=state.equals("full")?0:state.equals("one_output")?1:3;
-                before=ledger();delta=craftDelta(recipe,output,expectedCrafts);outputBefore=stored(output);
-                if(!table)send("open",null);else send("snapshot",null);
+                // FastWorkbench queues native result updates at ServerTickEvent.END.
+                // Observe ordinary ticks instead of requiring an immediate result or forcing it.
+                pendingSeedAction=table?"snapshot":"open";seededAt=ticks;
             }else if(caseId.startsWith("native.emi.")||caseId.startsWith("native.recipe_book.")){
                 if(caseId.endsWith("table"))openBlock("minecraft:crafting_table");recipe=findRecipe(Items.OAK_PLANKS);output=recipe.getResultItem(p.level().registryAccess()).copy();
                 // Give exactly one complete recipe in normal player storage; native fill must conserve it.
@@ -205,7 +208,18 @@ public final class NativeContract {
             p.containerMenu.slotsChanged(grid);
             JsonObject seed=new JsonObject();seed.addProperty("run_id",run);seed.addProperty("case_id",caseId);seed.addProperty("recipe_id",recipe.getId().toString());seed.addProperty("recipe_class",recipe.getClass().getName());seed.addProperty("grid_class",grid.getClass().getName());seed.addProperty("matches",recipe.matches(grid,p.level()));seed.add("assembled",NativeSupport.stack(recipe.assemble(grid,p.level().registryAccess())));seed.add("menu",NativeSupport.snapshot(p.containerMenu));
             try{NativeSupport.atomic(dir.resolve(caseId+"-seed.json"),seed);}catch(Exception failure){throw new IllegalStateException("native seed evidence publication failed",failure);}
-            NativeSupport.require(recipe.matches(grid,p.level())&&!p.containerMenu.getSlot(resultSlot()).getItem().isEmpty(),"native seeded recipe not ready "+seed);
+            NativeSupport.require(recipe.matches(grid,p.level()),"native seeded recipe does not match "+seed);
+        }
+        void awaitSeedResult()throws Exception{
+            int elapsed=ticks-seededAt;ItemStack actual=p.containerMenu.getSlot(resultSlot()).getItem();
+            JsonObject readiness=new JsonObject();readiness.addProperty("run_id",run);readiness.addProperty("case_id",caseId);readiness.addProperty("ordinary_ticks_elapsed",elapsed);readiness.addProperty("matches",recipe.matches(grid(),p.level()));readiness.add("expected_result",NativeSupport.stack(output));readiness.add("menu",NativeSupport.snapshot(p.containerMenu));
+            NativeSupport.atomic(dir.resolve(caseId+"-seed-readiness.json"),readiness);
+            NativeSupport.require(recipe.matches(grid(),p.level()),"native seeded recipe changed while awaiting normal result update");
+            NativeSupport.require(elapsed<=20,"native seeded result did not become ready within20 ordinary server ticks "+readiness);
+            if(actual.isEmpty())return;
+            NativeSupport.require(ItemStack.isSameItemSameTags(actual,output)&&actual.getCount()==output.getCount(),"native seeded result differs from recipe assembly "+readiness);
+            before=ledger();delta=craftDelta(recipe,output,expectedCrafts);outputBefore=stored(output);
+            String next=pendingSeedAction;pendingSeedAction=null;send(next,null);
         }
         void fill(String state,ItemStack output){
             if(Set.of("full","one_output","hotbar_full","main_full").contains(state))for(int i=0;i<36;i++)if(state.equals("full")||state.equals("one_output")||state.equals("hotbar_full")&&i<9||state.equals("main_full")&&i>=9)p.getInventory().setItem(i,new ItemStack(Items.STONE,64));

@@ -23,6 +23,11 @@ class NativeFixtureBoundaryTest {
     @Test void baselineRecipesAreExplicitAndPreconditionEvidenceIsRecorded()throws Exception{
         String s=source("NativeContract");assertTrue(s.contains("minecraft:oak_planks"));assertTrue(s.contains("minecraft:honey_block"));assertFalse(s.contains("getAllRecipesFor"));assertTrue(s.contains("-seed.json"));assertTrue(s.contains("recipe.matches(grid,p.level())"));assertTrue(s.contains("recipe_class"));assertTrue(s.contains("assembled"));
     }
+    @Test void queuedNativeResultIsObservedOnBoundedOrdinaryTicksWithoutForcingIt()throws Exception{
+        String s=source("NativeContract");String await=s.substring(s.indexOf("void awaitSeedResult()"),s.indexOf("void fill("));
+        assertTrue(s.contains("if(pendingSeedAction!=null){awaitSeedResult();return;}"));assertTrue(await.contains("elapsed<=20"));assertTrue(await.contains("if(actual.isEmpty())return;"));assertTrue(await.contains("ItemStack.isSameItemSameTags(actual,output)"));assertTrue(await.contains("actual.getCount()==output.getCount()"));assertTrue(await.contains("-seed-readiness.json"));
+        for(String forbidden:new String[]{"setItem(",".set(","slotChangedCraftingGrid","queueSlotUpdate","broadcast", ".clicked(","FastBenchUtil"})assertFalse(await.contains(forbidden),forbidden);
+    }
     @Test void nativeInboundObserversCannotCancelOrReplacePackets()throws Exception{
         for(String name:new String[]{"NativeClientPacketMixin"}){
             String s=Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/diagnostics/"+name+".java"));assertTrue(s.contains("observePacket"));assertFalse(s.contains("cancellable=true"));assertFalse(s.contains(".cancel("));assertFalse(s.contains(".send("));
