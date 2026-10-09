@@ -10,6 +10,11 @@ class NativePresentationBoundaryTest {
     @Test void noRetiredStorageClassesRemain() throws Exception {
         for(String name:List.of("JournalMenu","JournalInventoryScreen","StorageNetwork","StorageTransfers","BagFaceBinding","PortablePlayerItemHandler","SurplusInstaller","JournalCurioSlot","ForeignCraftingEmiHandler"))assertFalse(Files.exists(MAIN.resolve(name+".java")),name);
     }
+    @Test void allCustomStorageFixtureImplementationAndBuildRoutesAreRemoved() throws Exception {
+        assertFalse(Files.exists(Path.of("src/testSupport")));
+        String build=Files.readString(Path.of("build.gradle.kts"));
+        for(String token:List.of("sourceSets.create", "testSupportJar", "reobfTestSupportJar", "verifyTestSupportIsolation", "sophisticated-backpacks", "sophisticated-core", "untamed-wilds"))assertFalse(build.contains(token),token);
+    }
     @Test void noCommonInventoryMixinsRegistered() throws Exception {
         String json=Files.readString(Path.of("src/main/resources/better_journal_inventory.mixins.json"));
         assertTrue(json.contains("\"mixins\": []"));

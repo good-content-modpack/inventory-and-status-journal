@@ -2,13 +2,13 @@
 
 The backpack-backed overhaul is retired. Historical 36/208-row reports and the old source/test matrices are reference evidence only; they are preserved in `/home/dev/workspace_artifacts/reviews/inventory-overhaul-retired-20261008/` and must not be relabelled new acceptance.
 
-## Required automated qualification (pending)
+## Audit-based acceptance
 
-A separate native fixture schema/driver must exercise normal client actions/packets and compare independent server/client accounting on disposable fixtures. The first gate is Survival 2x2 shift-crafting without a backpack: repeated recipes, merge, full hotbar with free native main storage, exactly one complete output capacity, completely full destinations, and a remainder recipe; then close/reopen. Only after that succeeds may later native crafting-table/default EMI/recipe-book, chest/furnace/machine, equipped-backpack independence/persistence/filter/upgrade, native Curios/Aether effects and theme-on/off/reload checks proceed.
+The user's revised scope explicitly removes every custom vanilla/backpack storage fixture, its commands, manifests, schemas, CLI target and build/harness plumbing. Inventory acceptance is an audit of production source, registrations, dependencies and packaged production JARs: no retired authority hooks; native menus/storage remain authoritative; presentation cannot mutate slots, contents/NBT, gameplay packets, GUI scale or synthesize input. Palette/cache/panel invariants retain their local tests.
 
-No custom transfer handler, invented repairs, forced synchronization, pointer synthesis, artificial support workaround or rerun-for-luck is permitted. Preserve failed fixtures/logs and diagnose before changing the immutable candidate. Required archive/hash/audit/cleanup gates remain.
+Required delivery gates are documented source validation, pack Dev, the artifact audit, storage-free focused world-lifecycle/Blight save/reopen/genuine-exit/post-exit-disk checks, and baseline complete Dist on one unchanged new canonical ZIP pair. Independent non-cancelling rotation/species diagnostics, strict logs/hashes and process cleanup remain. No runtime item ledger, seeded backpack state or storage reconnect/restart oracle is required or implemented.
 
-Source checks alone do not certify native runtime behavior or visual correctness. Complete Dist on the new unchanged ZIP pair is required for the requested delivery. Full Debug is deferred; human pointer/visual acceptance is independent.
+Preserve failed fixtures/bytes and diagnose first; no repair, forced resynchronization, warning exemption or rerun-for-luck. The audit proves removal/boundaries, not third-party storage semantics or the historical loss mechanism. Full Debug is deferred; human pointer/visual acceptance is independent.
 
 ## Manual acceptance
 

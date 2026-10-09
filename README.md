@@ -18,11 +18,11 @@ Supported `textures/gui/*.png` draws use private generated textures in a finally
 
 ## Validation and status
 
-Run `./gradlew verifyFull stageRuntimeJar`. The gate includes pure palette/exclusion and native-fixture boundary tests, compiled-production guards rejecting retired inventory/packet machinery and gameplay/storage/network mixin targets, and separate support isolation. The staged reobfuscated runtime remains under `build/libs/`. Native body/stats panels use optional cooperation predicates in Death's Door and RPG; disabling presentation restores those mods' normal overlays without screen-name hacks.
+Run `./gradlew verifyFull stageRuntimeJar`. The gate includes pure palette/exclusion and production-retirement boundary tests plus compiled-production guards rejecting retired inventory/packet machinery and gameplay/storage/network mixin targets. No storage test support is built or staged. The staged reobfuscated runtime remains under `build/libs/`. Native body/stats panels use optional cooperation predicates in Death's Door and RPG; disabling presentation restores those mods' normal overlays without screen-name hacks.
 
-`better-native-inventory-test-support.jar` is a separate disposable-fixture artifact, never production content. Its27 native-client scenarios begin with no-backpack2×2 shift-crafting and require independent server accounting, native client synchronization and close/reopen. Separate native persistence verifies120/Omega/MAX/filter/fullNBT while Forge main storage remains the ordinary36 player cells. No old source/manifest/backend is an active build input.
+Inventory acceptance is a production-source and packaged-JAR authority-boundary audit, not independent qualification of Minecraft or third-party storage semantics. All custom storage test implementation/commands/manifests/build tasks are removed; the departing native fixture is preserved only at `/home/dev/workspace_artifacts/reviews/native-storage-fixtures-retired-20261009/`. Independent observational runtime diagnostics live in their own test-only support under better-runtime-diagnostics, never in this mod or distributions.
 
-**Work in progress: source-level verification is not runtime or visual acceptance.** The native fixture driver is implemented; focused runtime qualification and a fresh complete-Dist candidate are still required before a delivery claim. Do not use old 36/208-row passes as validation of this implementation. Full Debug is deferred by user choice.
+Delivery requires the audit, local source gates, baseline complete Dist and storage-free focused world-lifecycle/Blight save safeguards on one unchanged fresh candidate. Historical storage-test passes/failures retain their original status and are not reinterpreted. Full Debug and human pointer/visual acceptance are deferred. Neither the audit nor baseline smoke explains the historical loss or certifies every third-party scenario.
 
 ## Reference and world safety
 
