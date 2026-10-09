@@ -35,6 +35,7 @@ dependencies {
         ownedJar("better-compat-fixes","better-compat-fixes-0.1.9.jar"),
         ownedJar("better-gameplay-notices","better-gameplay-notices-1.0.0.jar")))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
+    testImplementation(fg.deobf("curse.maven:emi-580555:8081375")) // public recipe-metadata delegation test only
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -50,7 +51,7 @@ val verifyNativeBoundary by tasks.registering {
             "NativeEquippedOpenGuardMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenMessage",
             "NativeCombinedScreenMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase",
             "PersonalCraftingEmiMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
-            "PersonalCraftingGridMetadataMixin" to "dev/emi/emi/registry/EmiRecipeFiller",
+            "PersonalCraftingGridMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
             "PersonalCraftingTabsMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/UpgradeSettingsTabControl",
             "PersonalCraftingSourceMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/common/CraftingContainerRecipeTransferHandlerServer",
             "PersonalCraftingTransferMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiTransferRecipeMessage")

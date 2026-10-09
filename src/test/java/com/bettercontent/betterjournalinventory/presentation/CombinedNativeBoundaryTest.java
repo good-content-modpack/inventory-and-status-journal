@@ -106,6 +106,19 @@ class CombinedNativeBoundaryTest {
         assertFalse(plugin.contains("addRecipeHandler"));
         assertFalse(plugin.contains("craft("));
     }
+    @Test void fourCellAdapterDoesNotMixinIntoEmiInternalFillerOrRegisterHandler() throws Exception {
+        String adapter = source("mixin/PersonalCraftingGridMetadataMixin.java");
+        assertTrue(adapter.contains("@Mixin(value = EmiGridMenuInfo.class"));
+        assertTrue(adapter.contains("@ModifyArg(method = \"craft\""));
+        assertTrue(adapter.contains("new PersonalRecipeGrid(recipe, PersonalCraftingMetadata.inputs(recipe))"));
+        assertFalse(adapter.contains("@Redirect"));
+        assertFalse(adapter.contains("@Mixin(value = EmiRecipeFiller"));
+        String metadata = source("PersonalRecipeGrid.java");
+        assertTrue(metadata.contains("implements EmiRecipe"));
+        assertFalse(metadata.contains("EmiRecipeHandler"));
+        assertFalse(metadata.contains("EmiPlayerInventory"));
+        assertFalse(metadata.contains("register("));
+    }
     @Test void invalidPersonalMetadataStopsBeforeNativeFillAndResultClick() throws Exception {
         String guard = source("mixin/PersonalCraftingTransferMetadataMixin.java");
         assertTrue(guard.contains("EmiTransferRecipeMessage.class"));
