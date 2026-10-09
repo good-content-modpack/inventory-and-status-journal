@@ -30,8 +30,10 @@ public final class NativeSupport {
         if(tag instanceof ListTag l){List<String> out=new ArrayList<>();for(Tag t:l)out.add(canonical(t));return "["+String.join(",",out)+"]";}return tag.toString();
     }
     public static JsonObject stack(ItemStack item){
-        JsonObject v=new JsonObject();v.addProperty("item",BuiltInRegistries.ITEM.getKey(item.getItem()).toString());v.addProperty("count",item.getCount());
-        v.addProperty("nbt",item.getTag()==null?"":canonical(item.getTag()));return v;
+        // FriendlyByteBuf writes only false for isEmpty(): tags on a shared EMPTY
+        // singleton are not wire data or stored items. Never normalize nonempty NBT.
+        JsonObject v=new JsonObject();v.addProperty("item",item.isEmpty()?"minecraft:air":BuiltInRegistries.ITEM.getKey(item.getItem()).toString());v.addProperty("count",item.isEmpty()?0:item.getCount());
+        v.addProperty("nbt",item.isEmpty()||item.getTag()==null?"":canonical(item.getTag()));return v;
     }
     public static JsonObject snapshot(AbstractContainerMenu menu){
         JsonObject result=new JsonObject();result.addProperty("menu_id",menu.containerId);result.addProperty("menu_class",menu.getClass().getName());

@@ -102,11 +102,11 @@ public final class NativeContract {
             NativeSupport.require(p.inventoryMenu.slots.size()==46,"vanilla InventoryMenu must retain exact46 slot IDs");
             if(caseId.startsWith("native.player.")||caseId.startsWith("native.table.")||caseId.startsWith("native.machine.")){
                 boolean table=!caseId.startsWith("native.player.");if(table)openBlock(caseId.startsWith("native.machine.")?"tconstruct:crafting_station":"minecraft:crafting_table");
-                recipe=findRecipe(caseId.endsWith("honey")?Items.HONEY_BLOCK:Items.OAK_PLANKS);seed(recipe,3);output=recipe.assemble(grid(),p.level().registryAccess());
+                recipe=findRecipe(caseId.endsWith("honey")?Items.HONEY_BLOCK:Items.OAK_PLANKS);output=recipe.getResultItem(p.level().registryAccess()).copy();
                 String state=caseId.substring(caseId.lastIndexOf('.')+1);fill(state,output);expectedCrafts=state.equals("full")?0:state.equals("one_output")?1:3;
-                // FastWorkbench queues native result updates at ServerTickEvent.END.
-                // Observe ordinary ticks instead of requiring an immediate result or forcing it.
-                pendingSeedAction=table?"snapshot":"open";seededAt=ticks;
+                // Open the actual native screen before seeding: FastWorkbench's normal
+                // client recipe packet is screen-scoped and must not be discarded in world view.
+                send(table?"snapshot":"open",null);
             }else if(caseId.startsWith("native.emi.")||caseId.startsWith("native.recipe_book.")){
                 if(caseId.endsWith("table"))openBlock("minecraft:crafting_table");recipe=findRecipe(Items.OAK_PLANKS);output=recipe.getResultItem(p.level().registryAccess()).copy();
                 // Give exactly one complete recipe in normal player storage; native fill must conserve it.
@@ -144,7 +144,10 @@ public final class NativeContract {
                 if(caseId.equals("native.backpack_open")){
                     var wrapper=p.getInventory().getItem(0).getCapability(net.p3pp3rf1y.sophisticatedbackpacks.api.CapabilityBackpackWrapper.getCapabilityInstance()).resolve().orElseThrow();NativeSupport.require(wrapper.getContentsUuid().isPresent()&&wrapper.getInventoryHandler().getSlots()==120&&p.containerMenu.getClass().getName().contains("sophisticatedbackpacks"),"native backpack screen/menu/identity/capacity missing");before=ledger();send("snapshot",null);return;
                 }
-                if(caseId.startsWith("native.player.")||caseId.startsWith("native.table.")||caseId.startsWith("native.machine."))send("click",resultSlot());
+                if(caseId.startsWith("native.player.")||caseId.startsWith("native.table.")||caseId.startsWith("native.machine.")){
+                    seed(recipe,3);output=recipe.assemble(grid(),p.level().registryAccess());
+                    pendingSeedAction="click";seededAt=ticks;
+                }
                 else if(caseId.startsWith("native.emi."))send("emi_fill",null);
                 else if(caseId.startsWith("native.recipe_book."))send("recipe_fill",null);
                 else if(caseId.equals("native.chest")||caseId.equals("native.furnace"))send("click",0);
@@ -219,7 +222,7 @@ public final class NativeContract {
             if(actual.isEmpty())return;
             NativeSupport.require(ItemStack.isSameItemSameTags(actual,output)&&actual.getCount()==output.getCount(),"native seeded result differs from recipe assembly "+readiness);
             before=ledger();delta=craftDelta(recipe,output,expectedCrafts);outputBefore=stored(output);
-            String next=pendingSeedAction;pendingSeedAction=null;send(next,null);
+            String next=pendingSeedAction;pendingSeedAction=null;send(next,resultSlot());
         }
         void fill(String state,ItemStack output){
             if(Set.of("full","one_output","hotbar_full","main_full").contains(state))for(int i=0;i<36;i++)if(state.equals("full")||state.equals("one_output")||state.equals("hotbar_full")&&i<9||state.equals("main_full")&&i>=9)p.getInventory().setItem(i,new ItemStack(Items.STONE,64));

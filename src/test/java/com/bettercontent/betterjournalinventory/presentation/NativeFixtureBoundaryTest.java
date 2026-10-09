@@ -28,6 +28,13 @@ class NativeFixtureBoundaryTest {
         assertTrue(s.contains("if(pendingSeedAction!=null){awaitSeedResult();return;}"));assertTrue(await.contains("elapsed<=20"));assertTrue(await.contains("if(actual.isEmpty())return;"));assertTrue(await.contains("ItemStack.isSameItemSameTags(actual,output)"));assertTrue(await.contains("actual.getCount()==output.getCount()"));assertTrue(await.contains("-seed-readiness.json"));
         for(String forbidden:new String[]{"setItem(",".set(","slotChangedCraftingGrid","queueSlotUpdate","broadcast", ".clicked(","FastBenchUtil"})assertFalse(await.contains(forbidden),forbidden);
     }
+    @Test void nativeScreenIsOpenedAndAcknowledgedBeforeGridSeeding()throws Exception{
+        String s=source("NativeContract");String prepare=s.substring(s.indexOf("void prepare()"),s.indexOf("void advance("));String advance=s.substring(s.indexOf("void advance("),s.indexOf("void send("));
+        assertFalse(prepare.contains("seed(recipe,3)"));assertTrue(prepare.contains("send(table?\"snapshot\":\"open\",null)"));assertTrue(advance.contains("seed(recipe,3)"));assertTrue(advance.contains("pendingSeedAction=\"click\""));
+    }
+    @Test void emptySnapshotUsesWireSemanticsButNonemptyNbtIsRetained()throws Exception{
+        String s=source("NativeSupport");assertTrue(s.contains("item.isEmpty()?\"minecraft:air\""));assertTrue(s.contains("item.isEmpty()?0:item.getCount()"));assertTrue(s.contains("item.isEmpty()||item.getTag()==null?\"\":canonical(item.getTag())"));assertTrue(s.contains("canonical(copy.save(new CompoundTag()))"));
+    }
     @Test void nativeInboundObserversCannotCancelOrReplacePackets()throws Exception{
         for(String name:new String[]{"NativeClientPacketMixin"}){
             String s=Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/diagnostics/"+name+".java"));assertTrue(s.contains("observePacket"));assertFalse(s.contains("cancellable=true"));assertFalse(s.contains(".cancel("));assertFalse(s.contains(".send("));
