@@ -35,6 +35,10 @@ class NativeFixtureBoundaryTest {
     @Test void emptySnapshotUsesWireSemanticsButNonemptyNbtIsRetained()throws Exception{
         String s=source("NativeSupport");assertTrue(s.contains("item.isEmpty()?\"minecraft:air\""));assertTrue(s.contains("item.isEmpty()?0:item.getCount()"));assertTrue(s.contains("item.isEmpty()||item.getTag()==null?\"\":canonical(item.getTag())"));assertTrue(s.contains("canonical(copy.save(new CompoundTag()))"));
     }
+    @Test void fixtureBarriersRespectNormalServerCommandSpamBudget()throws Exception{
+        String s=source("NativeContract");assertTrue(s.contains("barrierDue=ticks+20"));assertTrue(s.contains("ticks>=barrierDue"));
+        for(String forbidden:new String[]{"setPermissionLevel","getOps()","chatSpamTickCount","setSpam","op("})assertFalse(s.contains(forbidden),forbidden);
+    }
     @Test void nativeInboundObserversCannotCancelOrReplacePackets()throws Exception{
         for(String name:new String[]{"NativeClientPacketMixin"}){
             String s=Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/diagnostics/"+name+".java"));assertTrue(s.contains("observePacket"));assertFalse(s.contains("cancellable=true"));assertFalse(s.contains(".cancel("));assertFalse(s.contains(".send("));

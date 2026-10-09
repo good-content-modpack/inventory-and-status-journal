@@ -64,7 +64,9 @@ public final class NativeContract {
             p.setGameMode(GameType.SURVIVAL);
         }
         net.minecraftforge.items.IItemHandlerModifiable backpackSlot(){return CuriosApi.getCuriosInventory(p).resolve().orElseThrow().getStacksHandler("better_backpack").orElseThrow().getStacks();}
-        void barrier(String id){if(request!=null&&request.get("request_id").getAsString().equals(id)){pendingBarrier=id;barrierDue=ticks+2;}}
+        // A normal chat command costs20 spam points and decays1 per server tick.
+        // Pace fixture barriers through ordinary observation; never bypass spam protection.
+        void barrier(String id){if(request!=null&&request.get("request_id").getAsString().equals(id)){pendingBarrier=id;barrierDue=ticks+20;}}
         void publishBarrier()throws Exception{if(pendingBarrier!=null&&ticks>=barrierDue){
             JsonObject sync=new JsonObject();sync.addProperty("run_id",run);sync.addProperty("request_id",pendingBarrier);sync.add("snapshot",NativeSupport.snapshot(p.containerMenu));NativeSupport.atomic(dir.resolve("sync-"+p.getGameProfile().getName()+".json"),sync);pendingBarrier=null;
         }}
