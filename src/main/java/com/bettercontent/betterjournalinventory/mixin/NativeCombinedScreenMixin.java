@@ -15,6 +15,7 @@ import net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -33,7 +34,13 @@ public abstract class NativeCombinedScreenMixin extends AbstractContainerScreen<
         topPos = CombinedInventoryLayout.nativeTop(height, imageHeight);
         positionPersonalSlots();
     }
-    @Inject(method = "updateExtraSlotsPositions", at = @At("RETURN"))
+    // Core recomputes background coordinates rather than reading its positioned screen origin.
+    // Adapt only these two arguments; its native texture/grid/scroll renderer remains untouched.
+    @ModifyVariable(method = "renderBg", at = @At("STORE"), index = 5, remap = true, require = 1)
+    private int journal$backgroundLeft(int centered) { return combined() == null ? centered : leftPos; }
+    @ModifyVariable(method = "renderBg", at = @At("STORE"), index = 6, remap = true, require = 1)
+    private int journal$backgroundTop(int centered) { return combined() == null ? centered : topPos; }
+    @Inject(method = {"updateExtraSlotsPositions", "updateUpgradeSlotsPositions"}, at = @At("RETURN"))
     private void positionAfterNativeReconstruction(CallbackInfo ci) { positionPersonalSlots(); }
     private void positionPersonalSlots() {
         var access = combined();
@@ -56,17 +63,21 @@ public abstract class NativeCombinedScreenMixin extends AbstractContainerScreen<
         graphics.pose().pushPose();
         graphics.pose().translate(leftPos, topPos, 0);
         int panelHeight = CombinedInventoryLayout.equipmentHeight(height);
-        graphics.fill(-138, 0, -4, panelHeight, themed ? 0xff182b26 : 0xffc6c6c6);
+        int right = -CombinedInventoryLayout.EQUIPMENT_GUTTER;
+        graphics.fill(-138, 0, right, panelHeight, themed ? 0xff182b26 : 0xffc6c6c6);
         int border = themed ? 0xff987750 : 0xff373737;
         graphics.fill(-138, 0, -136, panelHeight, border);
-        graphics.fill(-138, 0, -4, 2, border);
-        graphics.fill(-138, panelHeight - 2, -4, panelHeight, border);
+        graphics.fill(-138, 0, right, 2, border);
+        graphics.fill(-138, panelHeight - 2, right, panelHeight, border);
+        graphics.fill(right - 2, 0, right, panelHeight, border);
         int field = themed ? 0xff263a30 : 0xff8b8b8b;
-        for (Slot slot : combined().equipmentSlots())
-            graphics.fill(slot.x - 1, slot.y - 1, slot.x + 17, slot.y + 17, field);
-        for (Slot slot : combined().personalCrafting().getSlots())
-            graphics.fill(slot.x - 1, slot.y - 1, slot.x + 17, slot.y + 17, field);
+        for (Slot slot : combined().equipmentSlots()) drawPersonalSlot(graphics, slot, border, field);
+        for (Slot slot : combined().personalCrafting().getSlots()) drawPersonalSlot(graphics, slot, border, field);
         graphics.pose().popPose();
+    }
+    private static void drawPersonalSlot(GuiGraphics graphics, Slot slot, int border, int field) {
+        graphics.fill(slot.x - 1, slot.y - 1, slot.x + 17, slot.y + 17, border);
+        graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, field);
     }
     @Inject(method = "renderLabels", at = @At("HEAD"), remap = true)
     private void personalChrome(GuiGraphics graphics, int mouseX, int mouseY, CallbackInfo ci) {

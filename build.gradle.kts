@@ -50,12 +50,14 @@ val verifyNativeBoundary by tasks.registering {
             "NativeCombinedBackpackMenuMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer",
             "NativeEquippedOpenGuardMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenMessage",
             "NativeCombinedScreenMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase",
+            "NativeRecipeBookVisibilityAccess" to "net/minecraft/client/gui/screens/recipebook/RecipeBookComponent",
             "PersonalCraftingEmiMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
             "PersonalCraftingGridMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
             "PersonalCraftingTabsMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/UpgradeSettingsTabControl",
             "PersonalCraftingSourceMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/common/CraftingContainerRecipeTransferHandlerServer",
             "PersonalCraftingTransferMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiTransferRecipeMessage")
-        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")+nativeTargets.keys
+        val stringTargets=mapOf("NativeCuriosRecipeBookMixin" to setOf("top.theillusivec4.curios.client.gui.CuriosScreen", "top.theillusivec4.curios.client.gui.CuriosScreenV2"))
+        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")+nativeTargets.keys+stringTargets.keys
         ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
             val classes=jar.entries().asSequence().filter{it.name.endsWith(".class")}.toList()
             require(classes.none{it.name.contains("journaltestsupport")||it.name.contains("nativeinventorytestsupport")||it.name.contains("runtimetestsupport")||it.name.substringAfterLast('/').startsWith("Storage")||it.name.substringAfterLast('/').startsWith("Portable")||it.name.contains("JournalMenu")||it.name.contains("JournalInventoryScreen")||it.name.contains("Surplus")||it.name.contains("BagFace")||it.name.contains("ForeignCrafting")}){"Retired inventory machinery or test fixture leaked into production"}
@@ -68,7 +70,9 @@ val verifyNativeBoundary by tasks.registering {
                             if(descriptor!="Lorg/spongepowered/asm/mixin/Mixin;")return null
                             return object:AnnotationVisitor(Opcodes.ASM9){
                                 override fun visitArray(name:String?):AnnotationVisitor? = if(name=="value")object:AnnotationVisitor(Opcodes.ASM9){
-                                    override fun visit(name:String?,value:Any?){val target=(value as org.objectweb.asm.Type).internalName;require(if(mixinName in nativeTargets) target==nativeTargets[mixinName] else !target.startsWith("net/minecraft/world/")&&!target.startsWith("net/minecraft/network/")&&!target.startsWith("net/p3pp3rf1y/")){"Unapproved gameplay/storage/network mixin target $target in $mixinName"}}
+                                    override fun visit(name:String?,value:Any?){val target=(value as org.objectweb.asm.Type).internalName;require(if(mixinName in nativeTargets) target==nativeTargets[mixinName] else if(mixinName in stringTargets) target.replace('/','.') in stringTargets.getValue(mixinName) else !target.startsWith("net/minecraft/world/")&&!target.startsWith("net/minecraft/network/")&&!target.startsWith("net/p3pp3rf1y/")){"Unapproved gameplay/storage/network mixin target $target in $mixinName"}}
+                                }else if(name=="targets")object:AnnotationVisitor(Opcodes.ASM9){
+                                    override fun visit(name:String?,value:Any?){require(value in (stringTargets[mixinName]?:emptySet<String>())){"Unapproved string mixin target $value in $mixinName"}}
                                 }else null
                             }
                         }

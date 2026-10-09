@@ -69,6 +69,12 @@ public final class JournalClient {
             AbstractContainerScreen<?> nativeScreen=(AbstractContainerScreen<?>)screen;
             int left=nativeScreen.getGuiLeft(), right=left+nativeScreen.getXSize();
             if(screen instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener recipe && recipe.getRecipeBookComponent().isVisible()) left-=177;
+            if(NativeCombinedInventory.isCombined(screen)) {
+                left=Math.min(left,nativeScreen.getGuiLeft()-CombinedInventoryLayout.EQUIPMENT_WIDTH);
+                right+=CombinedInventoryLayout.UPGRADE_RESERVE;
+            }
+            if(screen.getClass().getName().equals("top.theillusivec4.curios.client.gui.CuriosScreenV2"))
+                left=Math.min(left,NativeScreenBounds.curiosDecorationLeft(nativeScreen));
             for(var child:screen.children()) if(child instanceof AbstractWidget widget && widget.visible) {
                 left=Math.min(left,widget.getX()); right=Math.max(right,widget.getX()+widget.getWidth());
             }
@@ -104,6 +110,10 @@ public final class JournalClient {
         if(!owned(s))return new java.awt.Rectangle();
         Layout l=Layout.forScreen(s);return showRecord(s)?new java.awt.Rectangle(l.x(),l.y(),l.width(),l.height()):new java.awt.Rectangle(8,8,100,20);
     }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void restoreNativeBookButton(ScreenEvent.Init.Post event){
+        NativeCuriosRecipeBook.restoreNativeButton(event.getScreen());
+    }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void init(ScreenEvent.Init.Post event){
         ClientRevivalInput.setJournalPanelHost(JournalClient::managesBodyPanel);
@@ -138,6 +148,14 @@ public final class JournalClient {
         g.pose().popPose();g.disableScissor();
     }
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event){
+        // Curios' genuine modal recipe-book branch bypasses its usual container background.
+        // Keep exterior journal panels visible; never paint over its native book or slots.
+        if(owned(event.getScreen()) && !compact(event.getScreen())
+            && event.getScreen() instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener recipe
+            && recipe.getRecipeBookComponent().isVisible()) {
+            if(showRecord(event.getScreen()))drawRecord(event.getGuiGraphics(),event.getScreen(),event.getGuiGraphics(),0,0,false);
+            if(showEmi(event.getScreen()))drawEmiPanel(event.getGuiGraphics(),event.getScreen());
+        }
         if(showEmi(event.getScreen()) && ModList.get().isLoaded("emi"))renderEmiNavigation(event.getGuiGraphics(),Minecraft.getInstance(),event.getScreen());
         if(showRecord(event.getScreen()))renderNutritionTooltip(event.getGuiGraphics(),Minecraft.getInstance(),Layout.forScreen(event.getScreen()),event.getMouseX(),event.getMouseY());
     }

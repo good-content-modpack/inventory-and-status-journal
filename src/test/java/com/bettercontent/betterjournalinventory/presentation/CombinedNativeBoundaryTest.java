@@ -44,6 +44,59 @@ class CombinedNativeBoundaryTest {
             assertTrue(equipment.y + equipment.height <= screenHeight);
         }
     }
+    @Test void realFrameDecorationAndNativeOriginRegressions() throws Exception {
+        assertEquals(434, CombinedInventoryLayout.nativeDecorationLeft(485, -43));
+        int recordRight = CombinedInventoryLayout.nativeDecorationLeft(485, -43) - 8;
+        assertEquals(426, recordRight);
+        String panels = source("JournalClient.java");
+        assertTrue(panels.contains("getGuiLeft()-CombinedInventoryLayout.EQUIPMENT_WIDTH"));
+        assertTrue(panels.contains("right+=CombinedInventoryLayout.UPGRADE_RESERVE"));
+        assertTrue(panels.contains("NativeScreenBounds.curiosDecorationLeft(nativeScreen)"));
+        String bounds = source("NativeScreenBounds.java");
+        assertTrue(bounds.contains("slot.isActive() && slot.x < 0"));
+        assertFalse(bounds.contains("slot.x ="));
+        assertFalse(bounds.contains("slot.y ="));
+        String screen = source("mixin/NativeCombinedScreenMixin.java");
+        assertTrue(screen.contains("index = 5, remap = true"));
+        assertTrue(screen.contains("index = 6, remap = true"));
+        assertTrue(screen.contains("combined() == null ? centered : leftPos"));
+        assertTrue(screen.contains("combined() == null ? centered : topPos"));
+        assertFalse(screen.contains("drawInventoryBg("));
+        assertTrue(screen.contains("\"updateUpgradeSlotsPositions\""));
+    }
+    @Test void nativeCuriosBookUsesNativeVisibilityWithoutChangingGlobalEmiAction() throws Exception {
+        String bridge = source("mixin/NativeCuriosRecipeBookMixin.java");
+        assertTrue(bridge.contains("CuriosScreenV2"));
+        String scope = source("NativeCuriosRecipeBook.java");
+        assertTrue(scope.contains("player.isCreative() || player.isSpectator()"));
+        assertTrue(scope.contains("slots.getSlots() == 1"));
+        assertTrue(scope.contains("button.getX() == nativeScreen.getGuiLeft() + 104"));
+        assertTrue(scope.contains("button.visible = true"));
+        assertFalse(scope.contains("new ImageButton"));
+        assertTrue(source("JournalClient.java").contains("priority=EventPriority.LOWEST"));
+        assertTrue(bridge.contains("NativeCuriosRecipeBook.personalScope()"));
+        assertTrue(bridge.contains("journal$setVisible(!book.isVisible())"));
+        assertTrue(bridge.contains("else book.toggleVisibility()"));
+        assertFalse(bridge.contains("EmiConfig"));
+        assertFalse(bridge.contains("sendToServer"));
+        assertFalse(bridge.contains("new RecipeBookComponent"));
+        assertTrue(source("mixin/NativeRecipeBookVisibilityAccess.java").contains("@Invoker(\"setVisible\")"));
+    }
+    @Test void modalNativeBookStillDrawsOriginalExteriorPanels() throws Exception {
+        String panels = source("JournalClient.java");
+        String post = panels.substring(panels.indexOf("public static void render(ScreenEvent.Render.Post"), panels.indexOf("public static void renderCollapsedPanel"));
+        assertTrue(post.contains("recipe.getRecipeBookComponent().isVisible()"));
+        assertTrue(post.contains("drawRecord(event.getGuiGraphics()"));
+        assertTrue(post.contains("drawEmiPanel(event.getGuiGraphics()"));
+        assertFalse(post.contains("renderItem("));
+    }
+    @Test void equipmentBackgroundLeavesNativeUpgradeSlotGutterClear() {
+        var equipment = CombinedInventoryLayout.equipment(485, 98);
+        assertEquals(485 - 20, equipment.x + equipment.width);
+        // Native upgrade slot/background starts eighteen pixels left of the bag origin.
+        assertTrue(equipment.x + equipment.width < 485 - 18);
+        assertTrue(485 - 40 + 17 < equipment.x + equipment.width); // compact final Curio/offhand
+    }
     @Test void openTargetsOnlyStandardEquippedSlotAndExistingIdentity() throws Exception {
         String opening = source("NativeInventoryOpening.java");
         assertTrue(opening.contains("new BackpackOpenMessage(0, \"better_backpack\", \"curios\")"));
