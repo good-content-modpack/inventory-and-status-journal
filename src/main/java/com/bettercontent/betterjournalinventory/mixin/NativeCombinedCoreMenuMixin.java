@@ -2,6 +2,7 @@ package com.bettercontent.betterjournalinventory.mixin;
 
 import com.bettercontent.betterjournalinventory.NativeCombinedMenuHost;
 import com.bettercontent.betterjournalinventory.InitialPersonalCraftingSelection;
+import com.bettercontent.betterjournalinventory.NativeSavedTabVisibility;
 import com.bettercontent.betterjournalinventory.NativeEquipmentSchema;
 import com.bettercontent.betterjournalinventory.PersonalCraftingComponent;
 import net.minecraft.world.Container;
@@ -84,7 +85,7 @@ public abstract class NativeCombinedCoreMenuMixin extends AbstractContainerMenu 
     }
     @Inject(method = "setOpenTabId", at = @At("RETURN"))
     private void journal$explicitNativeTabSelection(int id, CallbackInfo ci) {
-        if (journal$personal == null) return;
+        if (journal$personal == null || NativeSavedTabVisibility.isRestoring()) return;
         var descriptor = upgradeContainers.get(id);
         journal$explicitCraftingTab = id >= 0 && descriptor instanceof ICraftingContainer ? id : -1;
     }

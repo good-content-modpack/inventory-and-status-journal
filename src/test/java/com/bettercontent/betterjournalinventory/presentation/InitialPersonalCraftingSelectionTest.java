@@ -1,12 +1,29 @@
 package com.bettercontent.betterjournalinventory.presentation;
 
 import com.bettercontent.betterjournalinventory.InitialPersonalCraftingSelection;
+import com.bettercontent.betterjournalinventory.NativeSavedTabVisibility;
 import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InitialPersonalCraftingSelectionTest {
+    @Test void constructorRestorationIsScopedAcrossRepeatedNativeReconstruction() throws Exception {
+        assertFalse(NativeSavedTabVisibility.isRestoring());
+        boolean first = NativeSavedTabVisibility.enter();
+        assertTrue(NativeSavedTabVisibility.isRestoring());
+        boolean nested = NativeSavedTabVisibility.enter();
+        NativeSavedTabVisibility.exit(nested);
+        assertTrue(NativeSavedTabVisibility.isRestoring());
+        NativeSavedTabVisibility.exit(first);
+        assertFalse(NativeSavedTabVisibility.isRestoring());
+        String tabs = Files.readString(Path.of("src/main/java/com/bettercontent/betterjournalinventory/mixin/PersonalCraftingTabsMixin.java"));
+        assertTrue(tabs.contains("UpgradeSettingsTab;onAfterInit()V"));
+        assertTrue(tabs.contains("try { tab.onAfterInit(); }"));
+        assertTrue(tabs.contains("finally { NativeSavedTabVisibility.exit(previous); }"));
+        String menu = Files.readString(Path.of("src/main/java/com/bettercontent/betterjournalinventory/mixin/NativeCombinedCoreMenuMixin.java"));
+        assertTrue(menu.contains("journal$personal == null || NativeSavedTabVisibility.isRestoring()"));
+    }
     @Test void restoredNativeVisibilityCannotSelectInitialEmiGrid() {
         assertEquals(-1, new InitialPersonalCraftingSelection().afterScreenInitialization(0));
         assertEquals(-1, new InitialPersonalCraftingSelection().afterScreenInitialization(3));
