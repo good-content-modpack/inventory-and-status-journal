@@ -35,6 +35,11 @@ public abstract class NativeCombinedScreenMixin extends AbstractContainerScreen<
         topPos = CombinedInventoryLayout.nativeTop(height, imageHeight);
         positionPersonalSlots();
     }
+    @Inject(method = "init", at = @At("RETURN"), remap = true)
+    private void journal$initialScreenReady(CallbackInfo ci) {
+        var access = combined();
+        if (access != null) access.journal$initialScreenReady();
+    }
     // Core recomputes background coordinates rather than reading its positioned screen origin.
     // Adapt only these two arguments; its native texture/grid/scroll renderer remains untouched.
     @ModifyVariable(method = "renderBg", at = @At("STORE"), index = 5, remap = true, require = 1)

@@ -7,4 +7,5 @@ import java.util.List;
 public interface CombinedMenuAccess {
     PersonalCraftingComponent personalCrafting();
     List<Slot> equipmentSlots();
+    void journal$initialScreenReady();
 }

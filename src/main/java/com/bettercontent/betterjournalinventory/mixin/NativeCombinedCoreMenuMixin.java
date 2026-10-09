@@ -1,6 +1,7 @@
 package com.bettercontent.betterjournalinventory.mixin;
 
 import com.bettercontent.betterjournalinventory.NativeCombinedMenuHost;
+import com.bettercontent.betterjournalinventory.InitialPersonalCraftingSelection;
 import com.bettercontent.betterjournalinventory.NativeEquipmentSchema;
 import com.bettercontent.betterjournalinventory.PersonalCraftingComponent;
 import net.minecraft.world.Container;
@@ -42,6 +43,11 @@ public abstract class NativeCombinedCoreMenuMixin extends AbstractContainerMenu 
     @Unique private List<Slot> journal$equipment = List.of();
     @Unique private UUID journal$openedUuid;
     @Unique private int journal$explicitCraftingTab = -1;
+    @Unique private final InitialPersonalCraftingSelection journal$initialSelection = new InitialPersonalCraftingSelection();
+    @Override public void journal$initialScreenReady() {
+        if (journal$personal != null)
+            journal$explicitCraftingTab = journal$initialSelection.afterScreenInitialization(journal$explicitCraftingTab);
+    }
     @Shadow public abstract Optional<UpgradeContainerBase<?, ?>> getOpenContainer();
     protected NativeCombinedCoreMenuMixin(MenuType<?> type, int id) { super(type, id); }
     @Override public PersonalCraftingComponent personalCrafting() { return journal$personal; }
