@@ -1,0 +1,28 @@
+package com.bettercontent.betterjournalinventory.presentation;
+
+import org.junit.jupiter.api.Test;
+import java.nio.file.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Structural supplement only; never substitutes for a live client/packet/accounting gate. */
+class NativeFixtureBoundaryTest {
+    private String source(String name)throws Exception{return Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/"+name+".java"));}
+    @Test void normalClientActionsDoNotRepairOrResendMenus()throws Exception{
+        String s=source("NativeClient");assertTrue(s.contains("handleInventoryMouseClick"));assertTrue(s.contains("handlePlaceRecipe"));assertTrue(s.contains("EmiRecipeFiller.performFill"));assertTrue(s.contains("KeyMapping.click"));
+        for(String forbidden:new String[]{"setScreen(","broadcastFullState","broadcastChanges","setCarried(",".clicked(","guiScale","glfw","JournalMenu","StorageNetwork"})assertFalse(s.contains(forbidden),forbidden);
+    }
+    @Test void independentServerLedgerExcludesRecipePreviewAndRequiresStoredOutput()throws Exception{
+        String s=source("NativeContract");assertTrue(s.contains("!(slot instanceof ResultSlot)"));assertTrue(s.contains("expected.equals(ledger())"));assertTrue(s.contains("stored(output)-outputBefore"));assertTrue(s.contains("aborted after prerequisite failure"));assertTrue(s.contains("originalCurios"));
+        assertFalse(s.contains("broadcastFullState"));assertFalse(s.contains("setCarried("));assertFalse(s.contains(".clicked("));
+    }
+    @Test void persistenceVerifyNeverSeedsOrRepairsNativeStorage()throws Exception{
+        String s=source("NativeCheckpoint");String verify=s.substring(s.indexOf("read-only verify requires"),s.indexOf("passed=true;"));
+        for(String forbidden:new String[]{"seed(","setStackInSlot(","insertItem(","saveAll(","setContentsUuid(","broadcastFullState"})assertFalse(verify.contains(forbidden),forbidden);
+        assertTrue(s.contains("CREATE_NEW"));assertTrue(s.contains("main.getSlots()==36"));assertTrue(s.contains("rootBefore.equals(existingContents"));assertTrue(s.contains("Integer.MAX_VALUE"));assertTrue(s.contains("full_nbt"));
+    }
+    @Test void nativeInboundObserversCannotCancelOrReplacePackets()throws Exception{
+        for(String name:new String[]{"NativeClientPacketMixin"}){
+            String s=Files.readString(Path.of("src/testSupport/java/com/bettercontent/nativeinventorytestsupport/diagnostics/"+name+".java"));assertTrue(s.contains("observePacket"));assertFalse(s.contains("cancellable=true"));assertFalse(s.contains(".cancel("));assertFalse(s.contains(".send("));
+        }
+    }
+}

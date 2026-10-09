@@ -18,9 +18,11 @@ Supported `textures/gui/*.png` draws use private generated textures in a finally
 
 ## Validation and status
 
-Run `./gradlew verifyFull stageRuntimeJar`. The gate includes pure palette/exclusion tests and compiled-production guards rejecting retired inventory/packet machinery and gameplay/storage/network mixin targets. The staged reobfuscated runtime remains under `build/libs/`.
+Run `./gradlew verifyFull stageRuntimeJar`. The gate includes pure palette/exclusion and native-fixture boundary tests, compiled-production guards rejecting retired inventory/packet machinery and gameplay/storage/network mixin targets, and separate support isolation. The staged reobfuscated runtime remains under `build/libs/`. Native body/stats panels use optional cooperation predicates in Death's Door and RPG; disabling presentation restores those mods' normal overlays without screen-name hacks.
 
-**Work in progress: source-level verification is not runtime or visual acceptance.** The replacement native-inventory fixture driver, focused qualification and fresh Dist candidate are still required before a delivery claim. Do not use old 36/208-row passes as validation of this implementation. Full Debug is deferred by user choice.
+`better-native-inventory-test-support.jar` is a separate disposable-fixture artifact, never production content. Its27 native-client scenarios begin with no-backpack2×2 shift-crafting and require independent server accounting, native client synchronization and close/reopen. Separate native persistence verifies120/Omega/MAX/filter/fullNBT while Forge main storage remains the ordinary36 player cells. No old source/manifest/backend is an active build input.
+
+**Work in progress: source-level verification is not runtime or visual acceptance.** The native fixture driver is implemented; focused runtime qualification and a fresh complete-Dist candidate are still required before a delivery claim. Do not use old 36/208-row passes as validation of this implementation. Full Debug is deferred by user choice.
 
 ## Reference and world safety
 

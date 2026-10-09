@@ -86,6 +86,7 @@ public final class JournalClient {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void init(ScreenEvent.Init.Post event){
         ClientRevivalInput.setJournalPanelHost(JournalClient::managesBodyPanel);
+        com.bettercontent.betterrpgprogression.client.ui.InventoryStatsOverlay.setJournalPanelHost(JournalClient::managesBodyPanel);
         if(!owned(event.getScreen()))return;
         collapsedOpen=false;recordScroll=0;ClientRevivalInput.openOwnBody();
         if(compact(event.getScreen()) && tabSafe(event.getScreen()))event.addListener(net.minecraft.client.gui.components.Button.builder(Component.literal("RECORD"),b->collapsedOpen=!collapsedOpen).bounds(8,8,80,20).build());
