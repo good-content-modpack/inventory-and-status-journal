@@ -33,6 +33,17 @@ class CombinedNativeBoundaryTest {
         assertTrue(top + 194 + 17 <= equipment.y + equipment.height);
         assertTrue(top + 222 <= 232);
     }
+    @Test void nativeScrollingHeightMustNotBePushedBelowViewport() {
+        // Pinned Core uses 114 + 18 * floor((height - 114) / 18) when scrolling.
+        for (int screenHeight : List.of(240, 480)) {
+            int nativeHeight = 114 + 18 * ((screenHeight - 114) / 18);
+            int top = CombinedInventoryLayout.nativeTop(screenHeight, nativeHeight);
+            assertTrue(top >= 0);
+            assertTrue(top + nativeHeight <= screenHeight, "native scrolling footer outside viewport at " + screenHeight);
+            var equipment = CombinedInventoryLayout.equipment(454, top, screenHeight);
+            assertTrue(equipment.y + equipment.height <= screenHeight);
+        }
+    }
     @Test void openTargetsOnlyStandardEquippedSlotAndExistingIdentity() throws Exception {
         String opening = source("NativeInventoryOpening.java");
         assertTrue(opening.contains("new BackpackOpenMessage(0, \"better_backpack\", \"curios\")"));

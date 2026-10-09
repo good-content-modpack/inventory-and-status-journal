@@ -14,7 +14,7 @@ public final class CombinedInventoryLayout {
     }
     public static int equipmentHeight(int screenHeight) { return screenHeight < 360 ? 220 : EQUIPMENT_HEIGHT; }
     public static int nativeTop(int screenHeight, int nativeHeight) {
-        return Math.max(8, (screenHeight - Math.max(equipmentHeight(screenHeight), nativeHeight)) / 2);
+        return Math.max(0, (screenHeight - Math.max(equipmentHeight(screenHeight), nativeHeight)) / 2);
     }
     public static Rectangle equipment(int nativeLeft, int nativeTop) {
         return equipment(nativeLeft, nativeTop, 480);
