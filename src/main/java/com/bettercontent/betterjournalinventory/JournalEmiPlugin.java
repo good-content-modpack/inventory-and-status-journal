@@ -5,8 +5,8 @@ import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.widget.Bounds;
 
-/** Original Record panel exclusion only. EMI's native handlers own every fill and transfer.
- * The right Index/Favorites panel contains EMI itself and must not exclude its own grid.
+/** Read-only Record/equipment/control-header exclusions; native EMI owns every fill and transfer.
+ * The right Index/Favorites item grids must never exclude themselves.
  */
 @EmiEntrypoint
 public final class JournalEmiPlugin implements EmiPlugin {
@@ -22,6 +22,13 @@ public final class JournalEmiPlugin implements EmiPlugin {
         registry.addGenericExclusionArea((screen,consumer)->{
             var r=JournalClient.panelBounds(screen);
             if(r.width>0 && r.height>0)consumer.accept(new Bounds(r.x,r.y,r.width,r.height));
+            if (JournalClient.showEmi(screen)) {
+                // Native search alone is too narrow to constrain a wide sidebar:
+                // EMI otherwise places item rows over the title/header. Reserve
+                // the whole header only; never exclude the native Index/Favorites.
+                consumer.accept(new Bounds(JournalClient.emiPanelX(screen), 0,
+                    JournalClient.emiPanelWidth(screen), NativeEmiRowBudget.headerBottom(EmiJournalBounds.searchY(screen))));
+            }
             if (JournalClient.showEmi(screen) && NativeCombinedInventory.isCombined(screen) && screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> nativeScreen) {
                 var equipment = CombinedInventoryLayout.equipment(CombinedInventoryLayout.equipmentLeft(nativeScreen.getGuiLeft(),nativeScreen.getXSize()), CombinedInventoryLayout.equipmentTop(nativeScreen.getGuiTop(),nativeScreen.getYSize()), screen.height);
                 consumer.accept(new Bounds(equipment.x, equipment.y, equipment.width, equipment.height));

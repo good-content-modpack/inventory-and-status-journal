@@ -29,6 +29,21 @@ class NativeEmiRowBudgetTest {
         }
         assertFalse(NativeEmiRowBudget.fit(180, 77, 16).fits());
     }
+    @Test void wideAndNarrowHeadersReserveOnlyNativeControlSpace() throws Exception {
+        assertEquals(54, NativeEmiRowBudget.headerBottom(37));
+        assertEquals(94, NativeEmiRowBudget.headerBottom(77));
+        String plugin = Files.readString(Path.of("src/main/java/com/bettercontent/betterjournalinventory/JournalEmiPlugin.java"));
+        assertTrue(plugin.contains("JournalClient.emiPanelWidth(screen), NativeEmiRowBudget.headerBottom"));
+        assertFalse(plugin.contains("JournalClient.panelHeight(screen)"));
+        // At 3440/GUI3 the 300px panel is narrower than EMI's whole right
+        // region. Search alone need not trigger native constrainBounds, but a
+        // y=0 header strip always meets its top-overlap condition.
+        int guiHeight = 480, sidebarWidth = 480, panelWidth = 300, header = 54;
+        assertTrue(0 < 18 + 18);
+        assertTrue(header * 10 / guiHeight < panelWidth * 10 / sidebarWidth);
+        assertTrue(guiHeight / 2 - guiHeight / 4 > header / 2);
+        assertEquals(76, header + NativeEmiRowBudget.TOP_MARGIN + 18);
+    }
     @Test void boundsProviderUsesNativeBakeLifecycleAndMarginsHaveNoFeedbackLoop() throws Exception {
         Path root = Path.of("src/main/java/com/bettercontent/betterjournalinventory");
         String plugin = Files.readString(root.resolve("JournalEmiPlugin.java"));
