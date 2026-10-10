@@ -81,6 +81,23 @@ class PersistentJournalPanelsTest {
         assertTrue(mixin.contains("index = 0, require = 2, remap = true"));
         assertTrue(mixin.contains("updateDimensionsAndSlotPositions(I)V\", remap = false"));
     }
+    @Test void textureSubstitutionPrecedesAcceleratedInnerBlitBypass() throws Exception {
+        assertTrue(source("mixin/JournalGuiTextureMixin.java").contains("blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V"));
+        String refmap=Files.readString(Path.of("build/tmp/compileJava/compileJava-refmap.json"));
+        assertTrue(refmap.contains("m_280312_"));
+    }
+    @Test void modalFallbackDelegatesToNativeEmiRendererOnce() throws Exception {
+        String client=source("JournalClient.java"), bounds=source("EmiJournalBounds.java");
+        assertTrue(client.contains("!presentationFrame.panels.drawn()"));
+        assertTrue(client.contains("if(modalFallback && showEmi"));
+        assertTrue(bounds.contains("EmiScreenManager.render(context,mouseX,mouseY,partialTick)"));
+    }
+    @Test void bookBoundsUseNativeOriginRatherThanCuriosMainFrame() throws Exception {
+        String client=source("JournalClient.java"), access=source("mixin/NativeRecipeBookVisibilityAccess.java");
+        assertFalse(client.contains("left -= 177"));
+        assertTrue(client.contains("(book.journal$width()-147)/2-book.journal$xOffset()-30"));
+        assertTrue(access.contains("@Accessor(\"xOffset\")")); assertTrue(access.contains("@Accessor(\"width\")"));
+    }
     @Test void coloredBackgroundsBecomeDarkButArrowAndIconsStayExact() {
         String inventory="minecraft:textures/gui/container/inventory.png";
         int parchment=0x8090c4ef;

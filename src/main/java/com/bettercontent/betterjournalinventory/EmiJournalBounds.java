@@ -51,6 +51,13 @@ public final class EmiJournalBounds {
 
     private EmiJournalBounds() {}
 
+    /** Book-modal branches bypass the native container render injection. Use EMI's own renderer, once. */
+    static void renderModal(net.minecraft.client.gui.GuiGraphics graphics,int mouseX,int mouseY,float partialTick) {
+        var context=dev.emi.emi.runtime.EmiDrawContext.wrap(graphics);
+        EmiScreenManager.drawBackground(context,mouseX,mouseY,partialTick);
+        EmiScreenManager.render(context,mouseX,mouseY,partialTick);
+        EmiScreenManager.drawForeground(context,mouseX,mouseY,partialTick);
+    }
     static boolean narrowHeader(Screen screen) { return JournalClient.emiPanelWidth(screen) < 180; }
     static int searchY(Screen screen) { return JournalClient.panelTop(screen) + (narrowHeader(screen) ? 69 : 29); }
 

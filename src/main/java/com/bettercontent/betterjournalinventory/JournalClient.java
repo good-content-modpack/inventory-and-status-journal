@@ -84,7 +84,11 @@ public final class JournalClient {
     private static JournalPanelLayout computeSnapshot(Screen screen) {
         var nativeScreen = (AbstractContainerScreen<?>)screen;
         int left = nativeScreen.getGuiLeft(), right = left + nativeScreen.getXSize(), bottom = nativeScreen.getGuiTop() + nativeScreen.getYSize();
-        if (screen instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener recipe && recipe.getRecipeBookComponent().isVisible()) left -= 177;
+        if (screen instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener recipe && recipe.getRecipeBookComponent().isVisible()) {
+            var book=(com.bettercontent.betterjournalinventory.mixin.NativeRecipeBookVisibilityAccess)recipe.getRecipeBookComponent();
+            // Native book origin is independent of Curios' main frame. Include protruding category tabs.
+            left=Math.min(left,(book.journal$width()-147)/2-book.journal$xOffset()-30);
+        }
         if (screen.getClass().getName().startsWith("top.theillusivec4.curios.client.gui.CuriosScreen")) left = Math.min(left, NativeScreenBounds.curiosDecorationLeft(nativeScreen));
         if (NativeCombinedInventory.isCombined(screen)) {
             int sectionLeft = CombinedInventoryLayout.equipmentLeft(nativeScreen.getGuiLeft(), nativeScreen.getXSize());
@@ -172,7 +176,10 @@ public final class JournalClient {
     }
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event){
         // Modal book branches may bypass AbstractContainerScreen.render; the frame marker prevents double drawing.
+        var presentationFrame=FRAME.get();
+        boolean modalFallback=presentationFrame!=null && presentationFrame.screen==event.getScreen() && !presentationFrame.panels.drawn();
         renderPersistentPanels(event.getScreen(), event.getGuiGraphics());
+        if(modalFallback && showEmi(event.getScreen()) && ModList.get().isLoaded("emi")) EmiJournalBounds.renderModal(event.getGuiGraphics(),event.getMouseX(),event.getMouseY(),event.getPartialTick());
         if(showEmi(event.getScreen()) && ModList.get().isLoaded("emi"))renderEmiNavigation(event.getGuiGraphics(),Minecraft.getInstance(),event.getScreen());
         if(showRecord(event.getScreen())) {
             var layout=Layout.forScreen(event.getScreen());

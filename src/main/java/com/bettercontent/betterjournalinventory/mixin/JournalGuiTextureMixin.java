@@ -13,6 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Native UVs and geometry are unchanged; only the private texture resource differs. */
 @Mixin(GuiGraphics.class)
 public abstract class JournalGuiTextureMixin {
+    // Accelerated Rendering may bypass innerBlit while batching. Substitute before that native optimization.
+    @ModifyVariable(method="blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V",at=@At("HEAD"),argsOnly=true,ordinal=0)
+    private ResourceLocation journal$beforeBatch(ResourceLocation original){return GuiTextureThemeCache.substitute(original);}
     @ModifyVariable(method={"innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V","innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V"},at=@At("HEAD"),argsOnly=true,ordinal=0)
     private ResourceLocation journal$texture(ResourceLocation original){return GuiTextureThemeCache.substitute(original);}
     // Float-coordinate overload is added by Forge, not a mapped vanilla method.
