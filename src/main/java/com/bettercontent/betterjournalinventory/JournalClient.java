@@ -179,6 +179,7 @@ public final class JournalClient {
         var presentationFrame=FRAME.get();
         boolean modalFallback=presentationFrame!=null && presentationFrame.screen==event.getScreen() && !presentationFrame.panels.drawn();
         renderPersistentPanels(event.getScreen(), event.getGuiGraphics());
+        renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics());
         if(modalFallback && showEmi(event.getScreen()) && ModList.get().isLoaded("emi")) EmiJournalBounds.renderModal(event.getGuiGraphics(),event.getMouseX(),event.getMouseY(),event.getPartialTick());
         if(showEmi(event.getScreen()) && ModList.get().isLoaded("emi"))renderEmiNavigation(event.getGuiGraphics(),Minecraft.getInstance(),event.getScreen());
         if(showRecord(event.getScreen())) {
@@ -194,6 +195,26 @@ public final class JournalClient {
                 }
             }
         }
+    }
+    private static void renderUnsupportedNotice(Screen screen, GuiGraphics graphics) {
+        if (!owned(screen)) return;
+        var layout = snapshot(screen);
+        if (layout.supported()) return;
+        var font = Minecraft.getInstance().font;
+        String message = screen.getTitle().getString() + " (" + screen.getClass().getSimpleName()
+            + "): Journal panels require GUI " + layout.minimumWidth() + "x" + layout.minimumHeight()
+            + "; current " + screen.width + "x" + screen.height + ". Native inventory remains available.";
+        int width = Math.max(1, screen.width - 32);
+        var lines = font.split(Component.literal(message), width - 12);
+        int height = lines.size() * font.lineHeight + 12;
+        graphics.pose().pushPose();
+        try {
+            // Foreground diagnostic, not chat hidden beneath the native menu.
+            graphics.pose().translate(0, 0, 600);
+            panel(graphics, 16, 8, width, height);
+            for (int i = 0; i < lines.size(); i++)
+                graphics.drawString(font, lines.get(i), 22, 14 + i * font.lineHeight, INK, false);
+        } finally { graphics.pose().popPose(); }
     }
     public static void renderPersistentPanels(Screen screen,GuiGraphics graphics){
         if (!owned(screen)) return;

@@ -71,6 +71,21 @@ class PersistentJournalPanelsTest {
         assertTrue(screen.contains("updateDimensionsAndSlotPositions(I)V"));assertTrue(screen.contains("nativeAvailableHeight(available)"));
         assertTrue(screen.contains("method = {\"<init>\", \"resize\"}"));assertFalse(screen.contains("setNumberOfRows"));
     }
+    @Test void belowFitNoticeIsReadableInForegroundAndNamesActualMenuAndDimensions() throws Exception {
+        String client=source("JournalClient.java");
+        String notice=client.substring(client.indexOf("private static void renderUnsupportedNotice"),client.indexOf("public static void renderPersistentPanels"));
+        assertTrue(notice.contains("if (!owned(screen)) return"));
+        assertTrue(notice.contains("if (layout.supported()) return"));
+        assertTrue(notice.contains("screen.getTitle().getString()"));
+        assertTrue(notice.contains("screen.getClass().getSimpleName()"));
+        assertTrue(notice.contains("layout.minimumWidth()"));
+        assertTrue(notice.contains("layout.minimumHeight()"));
+        assertTrue(notice.contains("font.split"));
+        assertTrue(notice.contains("panel(graphics"));
+        assertTrue(notice.contains("translate(0, 0, 600)"));
+        assertTrue(notice.contains("finally { graphics.pose().popPose(); }"));
+        assertTrue(client.contains("renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics())"));
+    }
     @Test void lowerReservationResizeHookHasRuntimeObfuscatedMapping() throws Exception {
         String refmap=Files.readString(Path.of("build/tmp/compileJava/compileJava-refmap.json"));
         int start=refmap.indexOf("com/bettercontent/betterjournalinventory/mixin/NativeCombinedScreenMixin");

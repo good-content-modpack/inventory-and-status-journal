@@ -28,6 +28,8 @@ The equipped equipment/Curios/model/personal-2x2 section is 320x128 logical pixe
 
 Native saved-tab restoration remains separate from explicit crafting selection. The first screen initialization selects personal crafting; subsequent explicit selection survives recipe-screen return/reconstruction. Native saved settings, flags, contents and packets are untouched.
 
+Below-fit views retain the native menu and display a wrapped, foreground notice naming that menu, its required GUI dimensions and the actual GUI dimensions. The notice is drawn above the container, not only in chat where the menu can obscure it; it never changes GUI scale or resolution.
+
 Dark native surfaces and essential panels are mandatory on supported player-inventory views, including `enabled=false`. The existing setting controls optional decoration/theming outside those essential views only. Known 256x256 native GUI background masks intentionally recolour non-neutral parchment backgrounds using the established dark palette; this is a scoped exception to coloured-pixel preservation. Pixels outside those masks, alpha, dimensions, UVs, functional icons/indicators, stitched atlases, fonts, world/entity textures and tooltip assets remain unchanged. Unknown replacement sizes retain native textures and emit a theme-limitation warning. Generated resources remain private, with a shared 64-MiB budget, separate mandatory/optional cache keys and reload/eviction release. The two slot-coordinate access-transformer entries duplicate Core's existing layout access; they do not change runtime authority.
 
 ## Validation and acceptance status
