@@ -48,7 +48,7 @@ class OriginalJournalPanelsTest {
         assertTrue(bounds.contains("SidebarType.INDEX"));assertTrue(bounds.contains("SidebarType.FAVORITES"));
         assertTrue(bounds.contains("EmiConfig.rightSidebarMargins = original"));
         assertTrue(bounds.contains("search.setBordered(originalSearchBordered)"));
-        assertTrue(bounds.contains("if (!JournalClient.owned(candidate) || !JournalClient.showEmi(candidate)) return null"));
+        assertTrue(source("JournalEmiPlugin").contains("if (!JournalClient.owned(candidate) || !JournalClient.showEmi(candidate)) return null"));
         assertFalse(source("JournalEmiPlugin").contains("addRecipeHandler"));
     }
 }

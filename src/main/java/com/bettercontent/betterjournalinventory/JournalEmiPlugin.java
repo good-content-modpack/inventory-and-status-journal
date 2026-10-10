@@ -11,6 +11,14 @@ import dev.emi.emi.api.widget.Bounds;
 @EmiEntrypoint
 public final class JournalEmiPlugin implements EmiPlugin {
     @Override public void register(EmiRegistry registry){
+        // EMI clears bounds providers on every bake. Register with that lifecycle,
+        // not a once-per-JVM flag that survives native reload.
+        dev.emi.emi.screen.EmiScreenBase.addGenericScreenBoundsProvider(candidate -> {
+            if (!JournalClient.owned(candidate) || !JournalClient.showEmi(candidate)) return null;
+            var journal=(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)candidate;
+            return new Bounds(journal.getGuiLeft(), 8,
+                Math.max(journal.getXSize(), JournalClient.emiPanelX(journal) - journal.getGuiLeft() - 8), journal.height - 16);
+        });
         registry.addGenericExclusionArea((screen,consumer)->{
             var r=JournalClient.panelBounds(screen);
             if(r.width>0 && r.height>0)consumer.accept(new Bounds(r.x,r.y,r.width,r.height));

@@ -7,8 +7,6 @@ import dev.emi.emi.config.SidebarSide;
 import dev.emi.emi.config.SidebarPages;
 import dev.emi.emi.config.SidebarSubpanels;
 import dev.emi.emi.config.SidebarType;
-import dev.emi.emi.api.widget.Bounds;
-import dev.emi.emi.screen.EmiScreenBase;
 import dev.emi.emi.screen.EmiScreenManager;
 import com.bettercontent.betterjournalinventory.mixin.EditBoxStyleAccessor;
 import net.minecraft.client.Minecraft;
@@ -36,8 +34,6 @@ public final class EmiJournalBounds {
     private static int appliedFavoriteRows = -1;
     private static int appliedTopMargin = -1;
     private static int appliedBottomMargin = -1;
-    private static int appliedScreenWidth = -1;
-    private static int appliedScreenHeight = -1;
     private static List<SidebarSubpanels.Subpanel> originalSubpanels;
     private static SidebarType originalType;
     private static ButtonVisibility originalConfigButtonVisibility;
@@ -47,7 +43,6 @@ public final class EmiJournalBounds {
     private static boolean originalSearchVisible = true;
     private static boolean originalSearchBordered = true;
     private static int originalSearchTextColor;
-    private static boolean providerRegistered;
 
     private EmiJournalBounds() {}
 
@@ -83,15 +78,6 @@ public final class EmiJournalBounds {
         if (!ModList.get().isLoaded("emi")) return;
         Screen screen = event.getScreen();
         if (!JournalClient.owned(screen) || !JournalClient.showEmi(screen)) { if (original != null) restore(); return; }
-        if (!providerRegistered) {
-            EmiScreenBase.addGenericScreenBoundsProvider(candidate -> {
-                if (!JournalClient.owned(candidate) || !JournalClient.showEmi(candidate)) return null;
-                var journal=(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)candidate;
-                return new Bounds(journal.getGuiLeft(), 8,
-                    Math.max(journal.getXSize(), JournalClient.emiPanelX(journal) - journal.getGuiLeft() - 8), journal.height - 16);
-            });
-            providerRegistered = true;
-        }
         if (original == null) {
             original = EmiConfig.rightSidebarMargins;
             originalRows = EmiConfig.rightSidebarSize.values.getInt(1);
@@ -116,26 +102,15 @@ public final class EmiJournalBounds {
         int right = JournalClient.emiRightInset(screen);
         EmiConfig.emiConfigButtonVisibility = JournalClient.showEmi(screen) ? ButtonVisibility.SHOWN : ButtonVisibility.HIDDEN;
         EmiConfig.recipeTreeButtonVisibility = JournalClient.showEmi(screen) ? ButtonVisibility.SHOWN : ButtonVisibility.HIDDEN;
-        // Use the actual journal interior on every aspect ratio. EMI's own
-        // navigation is positioned separately in the header below.
-        // EMI's screen exclusion already reserves its header above the Index.
-        // Keep the additional margin small so the first ingredient row follows search.
-        int topMargin = Math.max(4, JournalClient.panelTop(screen) + (narrowHeader(screen) ? 82 : 42));
-        var currentPanel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
-        if (appliedScreenWidth == screen.width && appliedScreenHeight == screen.height &&
-                currentPanel != null && currentPanel.space != null) {
-            // EMI may reserve a different number of rows above the Index as
-            // the GUI scale or other sidebar exclusions change. Follow the
-            // actual native grid position instead of assuming a fixed offset.
-            int targetGridY = searchY(screen) + 37;
-            int correction = Math.max(-18, Math.min(18, targetGridY - currentPanel.space.ty));
-            topMargin = Math.max(4, Math.min(screen.height / 2, appliedTopMargin + correction));
-        }
+        // EMI first constrains its bounds around the native search widget, then
+        // applies margins and the native 18px header. An absolute search/header
+        // offset here counts that reserved space twice and can strand th at zero.
+        int topMargin = NativeEmiRowBudget.TOP_MARGIN;
         int bottomMargin = Math.max(0, screen.height - (JournalClient.panelTop(screen) + JournalClient.panelHeight(screen) - 8));
-        int totalRows = Math.max(2, (screen.height - topMargin - bottomMargin - 18) / 18);
+        var budget = NativeEmiRowBudget.fit(screen.height, searchY(screen), bottomMargin);
         int columns = JournalClient.emiContentWidth(screen) / 18;
-        int favoriteRows = Math.max(1, totalRows / 4);
-        int rows = totalRows;
+        int favoriteRows = budget.favoriteRows();
+        int rows = budget.totalRows();
         if (right != appliedRight || rows != appliedRows || columns != appliedColumns || favoriteRows != appliedFavoriteRows || topMargin != appliedTopMargin || bottomMargin != appliedBottomMargin) {
             EmiConfig.rightSidebarMargins = new Margins(topMargin, right, bottomMargin, original.left());
             EmiConfig.rightSidebarSize.values.set(0, columns);
@@ -150,8 +125,6 @@ public final class EmiJournalBounds {
             appliedFavoriteRows = favoriteRows;
             appliedTopMargin = topMargin;
             appliedBottomMargin = bottomMargin;
-            appliedScreenWidth = screen.width;
-            appliedScreenHeight = screen.height;
             EmiScreenManager.forceRecalculate();
         }
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
@@ -223,8 +196,6 @@ public final class EmiJournalBounds {
         appliedFavoriteRows = -1;
         appliedTopMargin = -1;
         appliedBottomMargin = -1;
-        appliedScreenWidth = -1;
-        appliedScreenHeight = -1;
         originalSubpanels = null;
         originalLeftPages = null;
         originalConfigButtonVisibility = null;
