@@ -57,7 +57,9 @@ val verifyNativeBoundary by tasks.registering {
             "PersonalCraftingTabsMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/UpgradeSettingsTabControl",
             "PersonalCraftingSourceMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/common/CraftingContainerRecipeTransferHandlerServer",
             "PersonalCraftingTransferMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiTransferRecipeMessage")
-        val stringTargets=mapOf("NativeCuriosRecipeBookMixin" to setOf("top.theillusivec4.curios.client.gui.CuriosScreen", "top.theillusivec4.curios.client.gui.CuriosScreenV2"))
+        val stringTargets=mapOf(
+            "NativeCuriosRecipeBookMixin" to setOf("top.theillusivec4.curios.client.gui.CuriosScreen", "top.theillusivec4.curios.client.gui.CuriosScreenV2"),
+            "NativeCuriosPolymorphMixin" to setOf("top.theillusivec4.curios.common.inventory.container.CuriosContainer", "top.theillusivec4.curios.common.inventory.container.CuriosContainerV2"))
         val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")+nativeTargets.keys+stringTargets.keys
         ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
             val classes=jar.entries().asSequence().filter{it.name.endsWith(".class")}.toList()
@@ -87,7 +89,7 @@ val verifyNativeBoundary by tasks.registering {
 val stageRuntimeJar by tasks.registering(Copy::class){
     dependsOn(tasks.named("reobfJar"));from(layout.buildDirectory.file("reobfJar/output.jar"));into(layout.buildDirectory.dir("libs"));rename{"better-journal-inventory-0.1.0.jar"}
 }
-tasks.named<Test>("test"){useJUnitPlatform()}
+tasks.named<Test>("test"){useJUnitPlatform(); dependsOn(tasks.named("reobfJar"))}
 tasks.register("verifyFast"){dependsOn(tasks.named("compileJava"),tasks.named("processResources"))}
 tasks.register("verifyFull"){dependsOn(tasks.named("verifyFast"),tasks.named("test"),verifyNativeBoundary)}
 tasks.withType<JavaCompile>().configureEach{options.release.set(17)}
