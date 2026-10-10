@@ -40,8 +40,12 @@ public final class PersonalCraftingComponent extends UpgradeContainerBase<Person
         setIsOpen(true);
     }
     public void matrixChanged(Container changed) {
-        if (changed != matrix || closed || player.level().isClientSide) return;
-        var recipe = player.level().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, matrix, player.level());
+        // Polymorph's native selection packet notifies the current menu with the player inventory.
+        // Accept that callback as well as the vanilla transient matrix callback; never other containers.
+        if ((changed != matrix && changed != player.getInventory()) || closed || player.level().isClientSide) return;
+        var recipe = net.minecraftforge.fml.ModList.get().isLoaded("polymorph")
+            ? PersonalPolymorphRecipes.getRecipe(menu, matrix, player)
+            : player.level().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, matrix, player.level());
         ItemStack next = ItemStack.EMPTY;
         if (recipe.isPresent() && result.setRecipeUsed(player.level(), (net.minecraft.server.level.ServerPlayer) player, recipe.get()))
             next = recipe.get().assemble(matrix, player.level().registryAccess());
