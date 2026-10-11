@@ -59,14 +59,22 @@ class PersonalPolymorphIntegrationTest {
             assertTrue(refmap.contains("RecipeManager;m_44015_"), "Native recipe-lookup injection must be production mapped");
         }
     }
-    @Test void acceptanceInstructionsRequireBothRealNativePathsAndForbidEquippedOnlySignoff() throws Exception {
-        String rules = Files.readString(Path.of("AGENTS.md"));
+    @Test void acceptanceInstructionsLinkToSharedPairedNativeContract() throws Exception {
+        Path entry = Path.of("AGENTS.md").toAbsolutePath();
+        String localRules = Files.readString(entry);
+        var link = java.util.regex.Pattern.compile(
+            "\\[native inventory parity contract\\]\\(([^)]+)\\)").matcher(localRules);
+        assertTrue(link.find(), "Local instructions must link the canonical shared contract");
+        Path policy = entry.getParent().resolve(link.group(1)).normalize();
+        assertEquals(Path.of("../../better-content-modpack/docs/inventory-parity.md")
+            .toAbsolutePath().normalize(), policy, "Do not introduce a second policy owner");
+        String rules = Files.readString(policy).replaceAll("\\s+", " ");
         assertTrue(rules.contains("**No backpack:**"));
-        assertTrue(rules.contains("**Backpack equipped:**"));
+        assertTrue(rules.contains("**Equipped backpack:**"));
         assertTrue(rules.contains("same changed artifact"));
-        assertTrue(rules.contains("equipped-only frames do not replace"));
-        assertTrue(rules.contains("**pending**, not passed"));
-        assertTrue(rules.contains("**implementation and acceptance failure**"));
+        assertTrue(rules.contains("equipped-only frame cannot replace paired visual acceptance"));
+        assertTrue(rules.contains("**paired visual acceptance pending**"));
+        assertTrue(rules.contains("implementation and acceptance failure"));
     }
     @Test void optionalClassesAreGuardedAndClientRegistrationIsPhysicalClientOnly() throws Exception {
         String setup = source("PolymorphClientSetup");
