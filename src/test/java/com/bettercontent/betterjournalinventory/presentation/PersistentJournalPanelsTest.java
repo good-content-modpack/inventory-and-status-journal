@@ -28,20 +28,6 @@ class PersistentJournalPanelsTest {
         assertFalse(small.supported()); assertEquals(432,small.minimumWidth());
         assertFalse(JournalPanelLayout.fit(432,150,128,304,203).supported());
     }
-    @Test void lowerSectionFitsCentreAndDoesNotIntersectNativePlayerSlots() {
-        for(int nativeWidth:new int[]{176,182,230,236}) {
-            int nativeHeight=114+18*((CombinedInventoryLayout.nativeAvailableHeight(480)-114)/18);
-            int left=CombinedInventoryLayout.nativeLeft(new java.awt.Rectangle(316,8,515,464),nativeWidth);
-            int top=CombinedInventoryLayout.nativeTop(480,nativeHeight);
-            int sectionLeft=CombinedInventoryLayout.equipmentLeft(left,nativeWidth);
-            int sectionTop=CombinedInventoryLayout.equipmentTop(top,nativeHeight);
-            assertEquals(left+nativeWidth/2.0,sectionLeft+160.0);
-            assertEquals(top+nativeHeight+8,sectionTop);
-            assertTrue(sectionTop+128<=472);
-            var layout=JournalPanelLayout.fit(1147,480,Math.min(left,sectionLeft),Math.max(left+nativeWidth,sectionLeft+320),sectionTop+128);
-            assertTrue(layout.supported());
-        }
-    }
     @Test void snapshotIsMemoizedAndForegroundAndFallbackShareDrawMarker() {
         var frame=new JournalPanelFrame(); var calls=new AtomicInteger();
         var first=frame.snapshot(()->{calls.incrementAndGet();return JournalPanelLayout.fit(1147,480,485,661,323);});
@@ -56,7 +42,7 @@ class PersistentJournalPanelsTest {
         assertTrue(owned.contains("instanceof InventoryScreen")); assertTrue(owned.contains("CuriosScreen"));
         for(String forbidden:new String[]{"ENABLED", "isSpectator", "isCreative", "getContentsUuid", "getCuriosInventory"}) assertFalse(owned.contains(forbidden));
         assertFalse(client.contains("compactPage"));assertFalse(client.contains("RECORD / EMI"));assertFalse(client.contains("GLFW_KEY_J"));
-        String bounds=client.substring(client.indexOf("private static JournalPanelLayout computeSnapshot"),client.indexOf("public static java.awt.Rectangle availableCenterBounds"));
+        String bounds=client.substring(client.indexOf("private static JournalPanelLayout computeSnapshot"),client.indexOf("private record Layout"));
         assertFalse(bounds.contains("children()")); assertFalse(bounds.contains("AbstractWidget"));
         assertTrue(source("presentation/ContainerThemeContext.java").contains("JournalClient.owned(screen) || JournalPresentationConfig.ENABLED.get()"));
     }
@@ -67,9 +53,8 @@ class PersistentJournalPanelsTest {
         assertTrue(client.contains("finally { g.pose().popPose(); g.disableScissor(); }"));
         assertTrue(client.contains("finally { if (previous == null) FRAME.remove(); else FRAME.set(previous); }"));
         assertFalse(client.contains("setGuiScale"));
-        String screen=source("mixin/NativeCombinedScreenMixin.java");
-        assertTrue(screen.contains("updateDimensionsAndSlotPositions(I)V"));assertTrue(screen.contains("nativeAvailableHeight(available)"));
-        assertTrue(screen.contains("method = {\"<init>\", \"resize\"}"));assertFalse(screen.contains("setNumberOfRows"));
+        assertFalse(client.contains("nativeAvailableHeight"));
+        assertFalse(client.contains("setNumberOfRows"));
     }
     @Test void belowFitNoticeIsReadableInForegroundAndNamesActualMenuAndDimensions() throws Exception {
         String client=source("JournalClient.java");
@@ -85,16 +70,6 @@ class PersistentJournalPanelsTest {
         assertTrue(notice.contains("translate(0, 0, 600)"));
         assertTrue(notice.contains("finally { graphics.pose().popPose(); }"));
         assertTrue(client.contains("renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics())"));
-    }
-    @Test void lowerReservationResizeHookHasRuntimeObfuscatedMapping() throws Exception {
-        String refmap=Files.readString(Path.of("build/tmp/compileJava/compileJava-refmap.json"));
-        int start=refmap.indexOf("com/bettercontent/betterjournalinventory/mixin/NativeCombinedScreenMixin");
-        assertTrue(start>=0);
-        String mapping=refmap.substring(start,refmap.indexOf('}',start));
-        assertTrue(mapping.contains("\"resize\"")); assertTrue(mapping.contains("m_6574_"));
-        String mixin=source("mixin/NativeCombinedScreenMixin.java");
-        assertTrue(mixin.contains("index = 0, require = 2, remap = true"));
-        assertTrue(mixin.contains("updateDimensionsAndSlotPositions(I)V\", remap = false"));
     }
     @Test void textureSubstitutionPrecedesAcceleratedInnerBlitBypass() throws Exception {
         assertTrue(source("mixin/JournalGuiTextureMixin.java").contains("blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V"));

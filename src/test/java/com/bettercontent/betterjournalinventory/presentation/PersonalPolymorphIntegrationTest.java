@@ -9,11 +9,12 @@ class PersonalPolymorphIntegrationTest {
     private String source(String file) throws Exception {
         return Files.readString(Path.of("src/main/java/com/bettercontent/betterjournalinventory", file + ".java"));
     }
-    @Test void nativeWidgetTargetsOnlyPersonalOutputAndKeepsNativeInputAndSelection() throws Exception {
+    @Test void nativeWidgetDoesNotClaimSeparateBackpackScreen() throws Exception {
         String client = source("PolymorphJournalClient");
         assertTrue(client.contains("PolymorphApi.client().registerWidget"));
-        assertTrue(client.contains("if (NativeCombinedInventory.isCombined(screen))"));
-        assertTrue(client.contains("new PlayerRecipesWidget(screen, personal.getSlots().get(4))"));
+        assertFalse(client.contains("NativeCombinedInventory"));
+        assertFalse(client.contains("personalCrafting"));
+        assertFalse(client.contains("BackpackScreen"));
         assertFalse(client.contains("findCraftingResultSlot"), "An upgrade may own an earlier result slot");
         assertFalse(client.contains("mouseClicked"));
         assertFalse(client.contains("sendToServer"));
@@ -82,18 +83,15 @@ class PersonalPolymorphIntegrationTest {
         assertTrue(setup.contains("bus = Mod.EventBusSubscriber.Bus.MOD"));
         assertTrue(setup.contains("event.enqueueWork"));
         assertTrue(setup.contains("if (ModList.get().isLoaded(\"polymorph\")) PolymorphJournalClient.register()"));
-        String component = source("PersonalCraftingComponent");
-        assertTrue(component.contains("ModList.get().isLoaded(\"polymorph\")"));
-        assertTrue(component.contains("getRecipeFor(RecipeType.CRAFTING, matrix, player.level())"));
-        assertFalse(component.contains("com.illusivesoulworks"), "Isolate optional provider linkage");
+        String hook = source("mixin/NativeCuriosPolymorphMixin");
+        assertTrue(hook.contains("ModList.get().isLoaded(\"polymorph\")"));
+        assertFalse(hook.contains("com.illusivesoulworks"), "Isolate optional provider linkage");
     }
-    @Test void nativePacketRecomputesServerResultThroughNativeMatchingAuthority() throws Exception {
-        String component = source("PersonalCraftingComponent");
-        assertTrue(component.contains("changed != matrix && changed != player.getInventory()"));
-        assertTrue(component.contains("closed || player.level().isClientSide"));
-        assertTrue(component.contains("PersonalPolymorphRecipes.getRecipe(menu, matrix, player)"));
-        assertTrue(component.contains("result.setRecipeUsed"));
-        assertTrue(component.contains("menu.broadcastChanges()"));
+    @Test void curiosNativeLookupUsesServerSelectionWithoutReplacingResultLifecycle() throws Exception {
+        String hook = source("mixin/NativeCuriosPolymorphMixin");
+        assertTrue(hook.contains("PersonalPolymorphRecipes.getRecipe((AbstractContainerMenu) (Object) this, crafting, menu.player)"));
+        assertFalse(hook.contains("setItem("));
+        assertFalse(hook.contains("assemble("));
         String bridge = source("PersonalPolymorphRecipes");
         assertTrue(bridge.contains("RecipeSelection.getPlayerRecipe(menu, RecipeType.CRAFTING, matrix, player.level(), player)"));
         assertFalse(bridge.contains("assemble("));

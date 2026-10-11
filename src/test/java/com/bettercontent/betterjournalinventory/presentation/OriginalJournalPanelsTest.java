@@ -39,7 +39,9 @@ class OriginalJournalPanelsTest {
         for(String token:List.of("JournalInventoryScreen","JournalMenu","JournalPacking","StorageIntent","getMenu().slots","slot.x =","slot.y =")) {
             assertFalse(client.contains(token),token);assertFalse(bounds.contains(token),token);
         }
-        assertTrue(client.contains("NativeCombinedInventory.isCombined(s)"));
+        assertFalse(client.contains("NativeCombinedInventory"));
+        assertTrue(client.contains("s instanceof InventoryScreen"));
+        assertTrue(client.contains("top.theillusivec4.curios.client.gui.CuriosScreen"));
         assertTrue(client.contains("getRecipeBookComponent().isVisible()"));
     }
     @Test void originalIndexFavoritesAndTemporaryConfigRestorationRemain() throws Exception {

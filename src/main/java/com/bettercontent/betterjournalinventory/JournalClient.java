@@ -90,19 +90,7 @@ public final class JournalClient {
             left=Math.min(left,(book.journal$width()-147)/2-book.journal$xOffset()-30);
         }
         if (screen.getClass().getName().startsWith("top.theillusivec4.curios.client.gui.CuriosScreen")) left = Math.min(left, NativeScreenBounds.curiosDecorationLeft(nativeScreen));
-        if (NativeCombinedInventory.isCombined(screen)) {
-            int sectionLeft = CombinedInventoryLayout.equipmentLeft(nativeScreen.getGuiLeft(), nativeScreen.getXSize());
-            left = Math.min(left, sectionLeft); right = Math.max(right, sectionLeft + CombinedInventoryLayout.EQUIPMENT_WIDTH);
-            bottom += 8 + CombinedInventoryLayout.EQUIPMENT_HEIGHT;
-            if (screen instanceof NativeInventoryPresentationAccess bounds) {
-                left = Math.min(left, bounds.journal$nativeDecorationLeft()); right = Math.max(right, bounds.journal$nativeDecorationRight());
-            }
-        }
         return JournalPanelLayout.fit(screen.width, screen.height, left, right, bottom);
-    }
-    public static java.awt.Rectangle availableCenterBounds(int width, int height) {
-        int reserve = width >= 852 ? 316 : 8;
-        return new java.awt.Rectangle(reserve, 8, Math.max(1, width - 2 * reserve), Math.max(1, height - 16));
     }
     private record Layout(int x,int y,int width,int height,int centerX,int centerWidth,int emiX,int emiWidth) {
         static Layout forScreen(Screen screen) {
@@ -118,7 +106,7 @@ public final class JournalClient {
     }
     private JournalClient(){}
     public static boolean owned(Screen s){return s instanceof AbstractContainerScreen<?>
-        && (s instanceof InventoryScreen || s.getClass().getName().startsWith("top.theillusivec4.curios.client.gui.CuriosScreen") || NativeCombinedInventory.isCombined(s));}
+        && (s instanceof InventoryScreen || s.getClass().getName().startsWith("top.theillusivec4.curios.client.gui.CuriosScreen"));}
     static boolean showRecord(Screen s){return owned(s) && snapshot(s).supported();}
     static boolean showEmi(Screen s){return showRecord(s);}
     static int panelTop(Screen s){return Layout.forScreen(s).y();}

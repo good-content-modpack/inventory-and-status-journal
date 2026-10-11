@@ -1,59 +1,93 @@
-# Better Journal Inventory — native combined inventory
+# Better Journal Inventory — separate native inventory and backpacks
 
 ## Scope and authority
 
-This repository owns native Journal integration and authoring inputs. Read [local instructions](AGENTS.md)
+This repository owns Journal presentation and authoring inputs. Read [local instructions](AGENTS.md)
 and the [shared documentation/policy index](../../better-content-modpack/docs/README.md).
 The sole shared acceptance contract is [native parity](../../better-content-modpack/docs/inventory-parity.md).
 
-
 Forge 1.20.1 / Java 17. Identity remains `better_journal_inventory` / `better-journal-inventory-0.1.0.jar`.
 
-## Authority and view selection
+## Native screen separation
 
-The retired backpack-backed player inventory remains prohibited. Minecraft owns the ordinary nine hotbar and 27 main slots; Sophisticated owns backpack contents, identity, settings, upgrades and storage synchronization; Curios owns equipment capabilities and equip rules. No inventory aliases, custom storage capability, prediction engine, transfer engine, storage channel or journal EMI inventory handler is introduced.
+Opening ordinary Survival inventory requests native Curios once when the existing standardized
+twelve-slot capability is ready. Backpack presence, initialization and contents do not affect this
+selection. Vanilla InventoryScreen remains usable until the server's native response and is the
+fallback when Curios is not ready. Capability-not-ready, carried-cursor, Creative and Spectator
+paths retain their normal native behavior.
 
-Opening the ordinary Survival inventory selects a native view once. With the existing standardized twelve-slot capability and an initialized equipped `better_backpack`, the client requests Sophisticated's native explicit equipped-slot opening path. Otherwise it requests the native Curios inventory, which retains personal crafting and the vanilla recipe book. Capability-not-ready, Creative and Spectator paths retain their normal native behavior. No first-backpack search is used for this selection. A new/uninitialized bag must first be opened through Sophisticated's own normal controls; this integration does not initialize or repair roots. The server rechecks the targeted context before native construction and uses native Curios fallback for an invalid equipped context.
+Sophisticated Backpacks opens separately through its own native controls. Journal does not redirect
+ordinary inventory to it, add equipment/model/personal-crafting slots, reserve lower screen space,
+intercept backpack opening packets, lock equipment slots or replace native tab/EMI behavior.
+Backpack screens have no Journal Record/Index/Favorites side panels. Sophisticated's native storage,
+27+9 player slots, scrolling, upgrade tabs, settings and installed crafting upgrades remain untouched.
+Placed/nested/carried bags, ordinary containers, machines and tables also retain native menus.
 
-The combined menu is still `BackpackContainer` and the screen is still `BackpackScreen`. Only its equipped personal-inventory context is augmented. Placed/nested bags, ordinary containers, machines and tables retain their native menus. Fresh native armour/offhand implementations come from a never-opened throwaway `InventoryMenu`, never from another live menu; twelve fresh native `CurioSlot` instances bind existing handlers. The opened backpack slot is locked and its existing UUID remains valid or the menu closes normally. No UUID substitution or rebinding occurs.
+Minecraft owns ordinary inventory and personal 2×2 crafting. Curios owns equipment capabilities and
+equip rules. Sophisticated owns backpack contents, identity, settings, upgrades and synchronization.
+There is no Journal storage backend, inventory alias, prediction/transfer engine, storage channel,
+custom EMI inventory handler, fake upgrade, personal crafting NBT or root initialization/repair.
+Custom Sort/Stack/Trash Cursor/Undo remain retired; upstream native controls remain available.
 
-## Personal crafting and native EMI
+## Native crafting, EMI and Polymorph
 
-The combined view hosts a menu-local Minecraft `TransientCraftingContainer(2,2)`, `ResultContainer` and `ResultSlot`. A transient Sophisticated crafting descriptor exposes these four input slots and the result to its existing handler. It has no upgrade item, installed upgrade slot, saved wrapper inventory or personal-grid NBT. Native matching, consumption and remainders remain Minecraft-owned; native Core handles clicks, transfers and synchronization. Partial quick-move output preserves the native InventoryMenu remainder/drop lifecycle. Grid ingredients return through native player inventory/drop handling on close; reconstruction retains the same matrix.
+Vanilla/Curios personal crafting uses its existing native matrix, result slot, consumption,
+remainders and close lifecycle. Native EMI handles personal 2×2 fills; Journal registers only
+presentation bounds/exclusions and does not supply recipe handlers or transfer metadata adapters.
+Separate backpack crafting uses installed native upgrades and their original independent 3×3
+matrix, persistence, settings and refill behavior. No extra personal grid or crafting descriptor
+is injected into backpack menus.
 
-Personal crafting is the default EMI target unless a real native crafting upgrade is explicitly open. Shaped EMI display inputs are projected from padded display coordinates into genuine four-cell metadata; non-fitting recipes are rejected. Equipment is excluded from client/server ingredient-source metadata. The existing Sophisticated EMI handler and recipe-transfer messages perform the actual fill. A transient public `EmiRecipe` argument view supplies four input cells to the untouched EMI filler at the native Core caller; it is never registered as a recipe or inventory handler. No mixin targets EMI's guarded internal filler. Invalid introduced-grid metadata stops at the existing native message entry before its subsequent output click. Installed crafting upgrades retain native 3x3 inventory, persistence, settings and refill behavior. Closing the native crafting-upgrade tab returns EMI targeting to personal crafting. The combined screen does not provide a vanilla recipe-book interface; the no-backpack Curios view does. Its two native button callbacks invoke Minecraft's existing visibility operation (including vanilla settings synchronization), rather than EMI's intercepted global toggle. A late, scoped init listener restores only the existing native Curios book button hidden by FastBench; global EMI/FastBench settings and foreign screens are unchanged.
+Polymorph uses its own selector/widget and server selection authority on vanilla/Curios. Scoped
+Curios recipe lookup bridges both container variants to the native player recipe selection API;
+foreign screens, including backpacks, retain upstream providers. The existing native Curios book
+button invokes Minecraft's visibility operation, including settings synchronization, rather than
+EMI's intercepted global toggle. A late scoped init listener restores only the existing native
+Curios book button hidden by FastBench. Global EMI/FastBench settings remain unchanged.
 
-Custom Sort/Stack/Trash Cursor/Undo remain retired. Sophisticated's native controls remain available.
+## Retained Journal presentation
 
-## Restored original presentation
+Original Record and EMI Index/Favorites implementations remain on supported vanilla and native
+Curios inventory views, with or without an equipped backpack. Character information, Stats/Plan,
+stances, nutrition/aspects and body/Mend use existing gameplay APIs. Only the left Record player
+model is removed; the native central inventory/Curios model remains.
 
-The archived original Record and EMI Index/Favorites implementations are restored with native bounds adapters, not redesigned. Character information, Stats/Plan, stances, nutrition/aspects and body/Mend use existing gameplay APIs. Only the left Record player model is removed. Native Curios retains its central model; the combined backpack view adds one model in its central equipment area.
+Record and Index/Favorites are persistent together. There are no hidden pages or Ctrl+J/toggle
+navigation. One immutable per-frame layout derives from native geometry, including recipe-book
+and Curios decoration bounds. Side panels are at most 300 logical pixels. Narrow mode uses a
+single-column independently scrollable Record (minimum 112 pixels) and an EMI panel (minimum
+96 pixels). Below-fit views keep the native menu and display a wrapped foreground notice naming
+the actual menu and required/actual GUI dimensions; they are not accepted as successful layouts.
+Essential panels draw in native container foreground, with a once-per-frame fallback for modal
+recipe-book branches. Native tooltips, carried stacks and storage remain authoritative. No GUI
+scale/window mutation or synthetic pointer/scroll/resize input is used.
 
-Record and Index/EMI + Favorites are persistent together on supported vanilla inventory, native Curios and equipped-combined views, including vanilla fallback when Curios is not ready. There are no hidden pages or Ctrl+J/toggle navigation. One immutable per-frame layout derives from identified native geometry, not arbitrary child widgets. Side panels are at most 300 logical pixels; narrow mode uses a single-column, independently scrollable Record (minimum 112 pixels) and an EMI panel (minimum 96 pixels). A below-fit viewport produces a bounded system-message warning with required GUI dimensions; it is not accepted as a successful layout. Essential panels draw in the native container foreground, with a once-per-frame fallback for modal book branches. Native tooltips/carried stacks and native storage behavior remain authoritative.
-
-The equipped equipment/Curios/model/personal-2x2 section is 320x128 logical pixels, horizontally centred eight pixels below the entire native backpack frame. The native 27+9 player slots remain in the native frame, distinct from bag contents. Core receives a reduced available GUI height on construction/resize and performs its own row/scroll calculations. Only appended slot positions move; menu counts, ordering, bindings and transfer groups are unchanged. Bounds include actual native upgrade-tab extents rather than an empty fixed reserve. No GUI-scale/window mutation or synthetic pointer/scroll/resize input is used.
-
-Native saved-tab restoration remains separate from explicit crafting selection. The first screen initialization selects personal crafting; subsequent explicit selection survives recipe-screen return/reconstruction. Native saved settings, flags, contents and packets are untouched.
-
-Below-fit views retain the native menu and display a wrapped, foreground notice naming that menu, its required GUI dimensions and the actual GUI dimensions. The notice is drawn above the container, not only in chat where the menu can obscure it; it never changes GUI scale or resolution.
-
-Dark native surfaces and essential panels are mandatory on supported player-inventory views, including `enabled=false`. The existing setting controls optional decoration/theming outside those essential views only. Known 256x256 native GUI background masks intentionally recolour non-neutral parchment backgrounds using the established dark palette; this is a scoped exception to coloured-pixel preservation. Pixels outside those masks, alpha, dimensions, UVs, functional icons/indicators, stitched atlases, fonts, world/entity textures and tooltip assets remain unchanged. Unknown replacement sizes retain native textures and emit a theme-limitation warning. Generated resources remain private, with a shared 64-MiB budget, separate mandatory/optional cache keys and reload/eviction release. The two slot-coordinate access-transformer entries duplicate Core's existing layout access; they do not change runtime authority.
+Dark native surfaces and essential panels remain mandatory on supported vanilla/Curios inventory,
+including `enabled=false`. Existing optional dark theming outside those views, including separate
+native backpacks, retains the presentation setting's behavior. Title/menu styling is unchanged.
+Known 256×256 native background masks recolour non-neutral backgrounds with the established dark
+palette. Pixels outside masks, alpha, dimensions, UVs, functional icons/indicators, stitched atlases,
+fonts, world/entity textures and tooltip assets remain unchanged. Unknown sizes retain native
+textures and emit a limitation warning. Generated resources remain private, with a shared 64-MiB
+budget, mandatory/optional cache keys and reload/eviction release. The combined integration's
+slot-coordinate access transformer and direct Sophisticated API dependencies are removed.
 
 ## Verification and current requirements
 
 Run the [local source/staging gate](AGENTS.md). Tests cover original panel-method fidelity,
-geometry, retired-fixture absence and explicit native integration boundaries. Compiled guards
-allow only named integration targets and reject retired machinery. No storage test support is
-built/deployed. Dependencies are pinned to Sophisticated Backpacks 3.24.35.1675 / Core
-1.3.21.1676 (pack CurseForge IDs 7916619 / 7916595).
+persistent panel geometry, Curios recipe-book/Polymorph boundaries and absence of combined
+backpack classes, direct Sophisticated linkage and retired storage machinery in the actual
+production artifact. No storage fixtures or commands are built/deployed. Pack compatibility
+references remain Sophisticated Backpacks 3.24.35.1675 / Core 1.3.21.1676 (CurseForge IDs
+7916619 / 7916595); Journal no longer requires those mods to load.
 
 Source/bytecode checks do not establish rendered visibility, paired interactive behavior or
 third-party storage correctness. Follow [shared native parity](../../better-content-modpack/docs/inventory-parity.md)
-and [local scenarios](docs/inventory-acceptance.md). Inspect supported narrow/vanilla fallback,
-reload and native Polymorph selection on both paths; historical equipped frames are not proof
-for a current fallback. This living document is not a runtime acceptance ledger. No fresh runtime
-verification, historical item-loss recovery or affected-save migration is claimed here.
+and [local scenarios](docs/inventory-acceptance.md). Verify ordinary inventory with and without
+an equipped bag and the separate native backpack using the same changed artifact. Historical
+frames do not prove current behavior. No fresh runtime verification, historical item-loss recovery
+or affected-save migration is claimed here. No data migration is introduced: existing native
+inventory/equipment/backpack data remain native-owned.
 
-Worlds, screenshots, candidates and reports are disposable at task handoff under the shared
-policy. This development environment is not a save backup service, and old builds are not retained
-for attempted revisitation. Do not use deleted fixture paths or earlier verdicts as current proof.
+Worlds, screenshots, candidates and reports are disposable at handoff under the shared policy.
+Do not use deleted fixture paths or earlier verdicts as current proof.

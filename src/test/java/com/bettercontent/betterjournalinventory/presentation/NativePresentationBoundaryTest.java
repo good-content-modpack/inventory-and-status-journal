@@ -15,9 +15,10 @@ class NativePresentationBoundaryTest {
         String build=Files.readString(Path.of("build.gradle.kts"));
         for(String token:List.of("sourceSets.create", "testSupportJar", "reobfTestSupportJar", "verifyTestSupportIsolation", "untamed-wilds"))assertFalse(build.contains(token),token);
     }
-    @Test void onlyScopedNativeMenuIntegrationsRegistered() throws Exception {
+    @Test void onlyPersonalCuriosIntegrationRegistered() throws Exception {
         String json=Files.readString(Path.of("src/main/resources/better_journal_inventory.mixins.json"));
-        for (String name : List.of("NativeBackpackContextAccess", "NativeCombinedCoreMenuMixin", "NativeCombinedBackpackMenuMixin", "NativeEquippedOpenGuardMixin", "PersonalCraftingSourceMetadataMixin")) assertTrue(json.contains(name), name);
+        assertTrue(json.contains("NativeCuriosPolymorphMixin"));
+        for (String name : List.of("NativeBackpackContextAccess", "NativeCombined", "NativeEquippedOpenGuardMixin", "PersonalCrafting")) assertFalse(json.contains(name), name);
         for(String name:List.of("InventoryFace","PlayerForgeCapability","Surplus","StoragePrediction","StorageContent","StorageSlot","MenuSlotAdder","CraftingGridInvoker"))assertFalse(json.contains(name),name);
     }
     @Test void noInventoryChannelOrOpenKeyReplacement() throws Exception {

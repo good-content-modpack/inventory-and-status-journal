@@ -12,7 +12,6 @@ base { archivesName.set("better-journal-inventory") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
 minecraft {
     mappings("official", "1.20.1")
-    accessTransformer(file("src/main/resources/META-INF/accesstransformer.cfg"))
 }
 repositories { mavenCentral(); maven("https://cursemaven.com") }
 fun ownedJar(repository: String, artifact: String): java.io.File {
@@ -23,8 +22,6 @@ fun ownedJar(repository: String, artifact: String): java.io.File {
 dependencies {
     minecraft("net.minecraftforge:forge:1.20.1-47.4.22")
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
-    compileOnly(fg.deobf("curse.maven:sophisticated-backpacks-422301:7916619"))
-    compileOnly(fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
     compileOnly(fg.deobf("curse.maven:emi-580555:8081375"))
     compileOnly(fg.deobf("curse.maven:polymorph-388800:6450982"))
@@ -36,7 +33,6 @@ dependencies {
         ownedJar("better-compat-fixes","better-compat-fixes-0.1.9.jar"),
         ownedJar("better-gameplay-notices","better-gameplay-notices-1.0.0.jar")))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
-    testImplementation(fg.deobf("curse.maven:emi-580555:8081375")) // public recipe-metadata delegation test only
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -46,23 +42,16 @@ val verifyNativeBoundary by tasks.registering {
     dependsOn(tasks.named("reobfJar"))
     doLast {
         val nativeTargets=mapOf(
-            "NativeBackpackContextAccess" to "net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContext\$Item",
-            "NativeCombinedCoreMenuMixin" to "net/p3pp3rf1y/sophisticatedcore/common/gui/StorageContainerMenuBase",
-            "NativeCombinedBackpackMenuMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/common/gui/BackpackContainer",
-            "NativeEquippedOpenGuardMixin" to "net/p3pp3rf1y/sophisticatedbackpacks/network/BackpackOpenMessage",
-            "NativeCombinedScreenMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/StorageScreenBase",
-            "NativeRecipeBookVisibilityAccess" to "net/minecraft/client/gui/screens/recipebook/RecipeBookComponent",
-            "PersonalCraftingEmiMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
-            "PersonalCraftingGridMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiGridMenuInfo",
-            "PersonalCraftingTabsMixin" to "net/p3pp3rf1y/sophisticatedcore/client/gui/UpgradeSettingsTabControl",
-            "PersonalCraftingSourceMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/common/CraftingContainerRecipeTransferHandlerServer",
-            "PersonalCraftingTransferMetadataMixin" to "net/p3pp3rf1y/sophisticatedcore/compat/recipeviewers/emi/EmiTransferRecipeMessage")
+            "NativeRecipeBookVisibilityAccess" to "net/minecraft/client/gui/screens/recipebook/RecipeBookComponent")
         val stringTargets=mapOf(
             "NativeCuriosRecipeBookMixin" to setOf("top.theillusivec4.curios.client.gui.CuriosScreen", "top.theillusivec4.curios.client.gui.CuriosScreenV2"),
             "NativeCuriosPolymorphMixin" to setOf("top.theillusivec4.curios.common.inventory.container.CuriosContainer", "top.theillusivec4.curios.common.inventory.container.CuriosContainerV2"))
         val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")+nativeTargets.keys+stringTargets.keys
         ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
             val classes=jar.entries().asSequence().filter{it.name.endsWith(".class")}.toList()
+            val retiredCombined=setOf("CombinedInventoryLayout", "CombinedMenuAccess", "InitialPersonalCraftingSelection", "NativeCombinedInventory", "NativeCombinedMenuHost", "NativeCombinedScope", "NativeInventoryPresentationAccess", "NativeSavedTabVisibility", "PersonalCraftingComponent", "PersonalCraftingMetadata", "PersonalRecipeGrid")
+            require(classes.none { it.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class") in retiredCombined || it.name.contains("/mixin/NativeCombined") || it.name.contains("/mixin/PersonalCrafting") || it.name.contains("/mixin/NativeBackpackContextAccess") || it.name.contains("/mixin/NativeEquippedOpenGuardMixin") }) { "Retired combined backpack integration shipped" }
+            require(jar.getEntry("META-INF/accesstransformer.cfg") == null) { "Retired slot-coordinate access transformer shipped" }
             require(classes.none{it.name.contains("journaltestsupport")||it.name.contains("nativeinventorytestsupport")||it.name.contains("runtimetestsupport")||it.name.substringAfterLast('/').startsWith("Storage")||it.name.substringAfterLast('/').startsWith("Portable")||it.name.contains("JournalMenu")||it.name.contains("JournalInventoryScreen")||it.name.contains("Surplus")||it.name.contains("BagFace")||it.name.contains("ForeignCrafting")}){"Retired inventory machinery or test fixture leaked into production"}
             classes.filter{it.name.contains("/mixin/")}.forEach { entry ->
                 val mixinName=entry.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class")
