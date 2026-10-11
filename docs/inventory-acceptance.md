@@ -1,43 +1,53 @@
-# Native combined inventory acceptance
+# Journal-specific native integration scenarios
 
-The retired backpack-backed overhaul and its storage fixtures remain absent. Historical 36/208/27-row reports retain their original verdicts; neither archives nor old fixture implementations are active dependencies. This integration deliberately supersedes the former presentation-only/no-appended-slots boundary, **only** for equipment and menu-local personal crafting on the player's native equipped-backpack menu.
+## Scope and authority
 
-## Permitted integration and hard boundary
+This document owns local menu/layout scenarios and compatibility inspection details only.
+The sole shared completion, native-path parity and visual/interaction contract is
+[modpack inventory-parity.md](../../../better-content-modpack/docs/inventory-parity.md).
+Use [local instructions](../AGENTS.md) for source/staging commands, and
+[shared testing](../../../better-content-modpack/docs/testing.md) for runtime authorization.
+Historical storage qualification manifests and archived implementations are not dependencies.
 
-- One-time normal-inventory selection: native Curios menu, or explicit native Sophisticated equipped opening for `curios / better_backpack / 0`. Existing twelve one-slot schema and existing root UUID are required. No carried/nested search, root initialization, identity substitution or view rebinding.
-- Native `BackpackContainer`/screen/handlers, player 27+9 inventory and all native storage click/transfer/synchronization remain authoritative. Fresh native armour/offhand/Curios slots use Core's extra-slot accounting. Constructor/reconstruction order and initial synchronization remain native.
-- Dedicated genuine `TransientCraftingContainer(2,2)`, native result machinery and a transient crafting-discovery descriptor. No installed upgrade item, fake upgrade slot, saved personal matrix, wrapper inventory or `craftingInventory` NBT.
-- Existing native EMI handler/messages perform fill and transfer. Scoped target, four-cell recipe metadata and ingredient-source exclusion only; no custom EMI handler or extraction/insertion engine. Real explicitly open crafting upgrade selects native 3x3; otherwise personal 2x2 is selected.
-- Personal grid survives native slot reconstruction and returns ingredients through native inventory/drop handling on close. Invalid context closes rather than acquiring another bag.
-- Only added slots are positioned for the 320x128 lower equipment/crafting section, centred below the native backpack frame. Native Core receives reduced available GUI height and retains its row/scroll calculation. The coordinate access transformer exactly duplicates Core's existing `Slot.x/y` layout access. No GUI scale/window mutation or synthetic pointer/mouse/scroll/resize input.
+## Local source boundaries
 
-Retired menus/backends, bag-backed player aliases, storage capabilities/prediction/channels, click/transfer replacement, custom storage controls, fixtures/ledgers/seeded-backpack protocols/packet observers and renamed copies remain prohibited. Test-only runtime diagnostics must not ship.
+- Native view selection targets `curios / better_backpack / 0` only with the existing twelve-slot
+  schema and initialized root UUID; invalid context uses native Curios fallback. No carried/nested
+  search, root repair, identity substitution or rebinding.
+- `BackpackContainer`/screen/handlers retain 27+9 inventory and native storage authority.
+  Fresh armour/offhand/Curios slots use Core extra-slot accounting and native synchronization.
+- Genuine menu-local `TransientCraftingContainer(2,2)` and result machinery use a transient discovery
+  descriptor, not a fake upgrade, saved matrix or `craftingInventory` NBT.
+- Native EMI handler/messages use four-cell target metadata and equipment-source exclusions.
+  Explicit installed crafting selection remains native independent 3×3; closing returns to 2×2.
+- Personal ingredients survive native reconstruction and return through native close handling.
+  Only added slots move in the 320×128 section centred below the native backpack frame; Core owns
+  row/scroll calculations and receives reduced available GUI height.
 
-## Source and compatibility gate
+Inspect native descriptor discovery, metadata, extra/upgrade groups, reconstruction/close/partial
+output lifecycle and independent upgrade state. Reobfuscated inherited `slotsChanged` must map to
+`m_6199_`; compilation/refmap success alone does not establish runtime mixin acceptance. If any
+integration requires persisted fake upgrades or another storage engine, report the exact
+incompatibility before packaging rather than substituting a hidden screen.
 
-Run `./gradlew verifyFull stageRuntimeJar`. Pack Dev, runtime review, deployment and release suites require explicit authorization; the source gate alone does not authorize them. Review pinned source/bytecode: native crafting descriptor discovery, four-slot EMI metadata, extra/upgrade groups, refresh lifecycle, native source filtering, native close/partial-output lifecycle and independent 3x3 state. Check reobfuscated inherited `slotsChanged` is `m_6199_`. Compile/refmap success does not establish runtime mixin acceptance.
+## Local scenario matrix
 
-If transient discovery or four-cell transfer/reconstruction would require persisted fake upgrades or a replacement storage engine, stop before packaging and report the exact incompatibility. No hidden/separate-screen substitute is acceptable.
+| Surface | Journal-specific observations |
+|---|---|
+| No bag/carried only/fallback | Twelve native Curios slots and one model where ready; ordinary vanilla fallback independently identified; persistent Record/Index/Favorites |
+| Small/large equipped bag | Native contents/scrolling, distinct 27+9 area, lower equipment/model/personal grid centred, native upgrade tabs unobscured |
+| Crafting | Actual native Polymorph choices/server output; personal EMI four-cell fit/rejection; explicit installed 3×3 and independent ingredients |
+| Panels | Original Stats/Plan/stances/body/Mend/nutrition/aspects, Index/Favorites, tooltips and temporary EMI configuration restoration |
+| Narrow/theme/reload | Concurrent panels at supported narrow sizes, explicit below-fit warning, mandatory dark essentials with `enabled=false`, cache/reload release without icon changes |
+| Onboarding/foreign | Spectator→Survival→E and reopen; vanilla fallback; Creative/chest/table/machine/placed/nested bag keep native behavior |
 
-## Actual UI acceptance — separate from source checks
+Capture actual framebuffer dimensions/GUI scale; wide reference is 3440×1440/scale 3. Current
+same-artifact native paths and human/API verdict separation follow the shared contract. No old
+frame is a standing acceptance substitute. Do not claim affected-save migration or item recovery.
 
-Fresh disposable full-pack instances/worlds only. Capture **real Minecraft framebuffer** at 3440x1440 with shipped GUI scale 3; inspect, retain and identify each image. No sketches, browser mocks or placeholder screenshots qualify. Keep actual framebuffer dimensions/scale in evidence.
+## Task handoff
 
-| View/action | Required evidence |
-| --- | --- |
-| No backpack anywhere / carried only | Native Curios inventory where ready; twelve slots; native 2x2 and book; one model; persistent Record/Index/Favorites. Also independently review ordinary vanilla InventoryScreen when capability/schema is unready. |
-| Small/large equipped bag | Native contents/scrolling and distinct player 27+9; centred horizontal lower equipment/Curios/model/personal grid; both side panels immediately visible; native upgrades unobscured |
-| Crafting targets | EMI browse/fill on genuine 2x2; reject non-fitting recipes; explicitly open installed native 3x3; close tab and return to 2x2; independent ingredients |
-| Record and EMI | Original Stats/Plan/stances/body/Mend/nutrition/aspects and Index/Favorites/navigation; tooltip ordering and transient EMI configuration restoration |
-| Persistent/narrow/theme | Both panels concurrently visible at supported narrow sizes; explicit below-fit warning; dark inventory surfaces and panels with cosmetic `enabled=false`; resource reload/cache release; preserve icons and indicators. |
-| Onboarding/foreign | Fresh onboarding Spectator→Survival→E, close/reopen and no-bag vanilla fallback; Creative/chest/table/machine/placed/nested bag keep native behavior and no new journal panels. |
-
-Use real human gestures or normal native API actions where appropriate. Human review covers crafting/result controls, Curios equip/reject/unequip, backpack controls and EMI target selection. Unreviewed pointer-only behavior is **unverified** and must not be labelled fully accepted. No synthetic pointer/mouse/scroll/resize input. On loss/duplication, stop and retain world/logs; no repair/reseed.
-
-## Candidate and delivery gates
-
-After local gates and clean validated commits/pins, package once with the existing release workflow. Audit actual production/nested JARs, then storage-free world-lifecycle/Blight and complete baseline Dist against the same unchanged ZIP pair. Preserve run IDs, hashes, strict-log outcomes, first diagnoses, failed fixtures and process cleanup. Production/content correction means a new candidate, never relabelled or lucky rerun. Full Debug is deferred.
-
-The persistent-panel revision has no packaged/runtime acceptance until explicitly ordered. Preserve build426 and the user's ordinary-inventory failure screenshot; successful archived panel-method checks or Curios/backpack frames do not certify vanilla fallback. Verify native hook execution, shared layout and graphics state on the real failing path before claiming the cause resolved.
-
-Build 420's audit/lifecycle/Dist passes remain valid; its inventory UI was not accepted and it is superseded for these requirements. Do not claim those smoke passes resolve historical player loss. No affected-save access, migration, existing-root initialization or recovery claim. Back up existing saves; no downgrade after saving under the replacement.
+During diagnosis keep useful images/logs and report first failure and process cleanup. At final
+handoff delete worlds/saves/captures/candidates/evidence and idle builds/caches under
+[generated-data.md](../../../better-content-modpack/docs/policies/generated-data.md), including
+failed cases. There is no build-specific preservation or save-backup exemption.

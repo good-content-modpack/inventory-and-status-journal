@@ -1,5 +1,12 @@
 # Better Journal Inventory — native combined inventory
 
+## Scope and authority
+
+This repository owns native Journal integration and authoring inputs. Read [local instructions](AGENTS.md)
+and the [shared documentation/policy index](../../better-content-modpack/docs/README.md).
+The sole shared acceptance contract is [native parity](../../better-content-modpack/docs/inventory-parity.md).
+
+
 Forge 1.20.1 / Java 17. Identity remains `better_journal_inventory` / `better-journal-inventory-0.1.0.jar`.
 
 ## Authority and view selection
@@ -32,14 +39,21 @@ Below-fit views retain the native menu and display a wrapped, foreground notice 
 
 Dark native surfaces and essential panels are mandatory on supported player-inventory views, including `enabled=false`. The existing setting controls optional decoration/theming outside those essential views only. Known 256x256 native GUI background masks intentionally recolour non-neutral parchment backgrounds using the established dark palette; this is a scoped exception to coloured-pixel preservation. Pixels outside those masks, alpha, dimensions, UVs, functional icons/indicators, stitched atlases, fonts, world/entity textures and tooltip assets remain unchanged. Unknown replacement sizes retain native textures and emit a theme-limitation warning. Generated resources remain private, with a shared 64-MiB budget, separate mandatory/optional cache keys and reload/eviction release. The two slot-coordinate access-transformer entries duplicate Core's existing layout access; they do not change runtime authority.
 
-## Validation and acceptance status
+## Verification and current requirements
 
-Run `./gradlew verifyFull stageRuntimeJar`. Local tests cover archive method fidelity, geometry, retired-fixture absence and explicit native integration boundaries. Compiled guards allow only named integration targets and reject retired machinery. No storage test support is built or deployed. Dependencies are pinned to Sophisticated Backpacks 3.24.35.1675 / Core 1.3.21.1676 (pack CurseForge IDs 7916619 / 7916595).
+Run the [local source/staging gate](AGENTS.md). Tests cover original panel-method fidelity,
+geometry, retired-fixture absence and explicit native integration boundaries. Compiled guards
+allow only named integration targets and reject retired machinery. No storage test support is
+built/deployed. Dependencies are pinned to Sophisticated Backpacks 3.24.35.1675 / Core
+1.3.21.1676 (pack CurseForge IDs 7916619 / 7916595).
 
-Source/bytecode checks do **not** establish rendered visibility, interactive parity or third-party storage correctness. Delivery requires actual full-pack framebuffer inspection at 3440x1440/scale 3, explicit human-interaction verdicts, packaged source/artifact audits, storage-free world-lifecycle/Blight safeguards and complete unchanged-candidate Dist. Full Debug remains deferred. Missing pointer-only review remains unverified, never a full acceptance claim. See `docs/inventory-acceptance.md`.
+Source/bytecode checks do not establish rendered visibility, paired interactive behavior or
+third-party storage correctness. Follow [shared native parity](../../better-content-modpack/docs/inventory-parity.md)
+and [local scenarios](docs/inventory-acceptance.md). Inspect supported narrow/vanilla fallback,
+reload and native Polymorph selection on both paths; historical equipped frames are not proof
+for a current fallback. This living document is not a runtime acceptance ledger. No fresh runtime
+verification, historical item-loss recovery or affected-save migration is claimed here.
 
-The authorized isolated visual review found and corrected Accelerated Rendering's inner-blit bypass, missing native EMI rendering in modal-book branches, and legacy Curios book categories overlapping Record. Retained real 3440x1440/GUI3 captures demonstrate dark native surfaces and concurrent populated panels on reviewed paths; an intermediate equipped capture demonstrates the centred lower section. **Full visual acceptance remains FAILED/PENDING:** the final 1600x900/GUI3 supported narrow view has a native EMI Index with zero drawable rows, and resource reload lost debugger responsiveness. Preserve both failures; no broad runtime or onboarding/pointer/storage certification is claimed. Evidence: `/home/dev/workspace_artifacts/reviews/persistent-journal-panels-20261009/README.md`. The user's build-426 ordinary-inventory failure is retained at `/home/dev/workspace_artifacts/screenies/Screenshot_20261010_085645.png`; its precise runtime trigger remains unproven. Prior Curios/backpack frames are not proof of ordinary fresh-instance fallback acceptance. Build 426 remains immutable and has not been redeployed or repackaged by this source revision.
-
-Build 420 retains genuine audit/lifecycle/Dist passes but was not inventory-UI validated and is superseded for these UI requirements. Historical storage failures and their evidence retain original verdicts. Removed overhaul and storage-fixture archives are reference only, never active build inputs.
-
-No affected-world access, migration, repair or item-recovery claim is made. Back up important saves before upgrading; do not downgrade after saving under the replacement. The historical player loss mechanism remains unexplained.
+Worlds, screenshots, candidates and reports are disposable at task handoff under the shared
+policy. This development environment is not a save backup service, and old builds are not retained
+for attempted revisitation. Do not use deleted fixture paths or earlier verdicts as current proof.
