@@ -131,7 +131,11 @@ public final class JournalClient {
         ClientRevivalInput.setJournalPanelHost(JournalClient::managesBodyPanel);
         com.bettercontent.betterrpgprogression.client.ui.InventoryStatsOverlay.setJournalPanelHost(JournalClient::managesBodyPanel);
         if(!owned(event.getScreen()))return;
-        recordScroll=0;ClientRevivalInput.openOwnBody();
+        recordScroll=0;
+        MendUi.clear();
+        var player = Minecraft.getInstance().player;
+        if (player != null) MendUi.observe(ClientRevivalState.get(player.getUUID()).orElse(null));
+        ClientRevivalInput.openOwnBody();
     }
     private static void warnFit(Screen screen) {
         var layout = snapshot(screen); String size = screen.width + "x" + screen.height;
@@ -173,6 +177,11 @@ public final class JournalClient {
         if(showRecord(event.getScreen())) {
             var layout=Layout.forScreen(event.getScreen());
             renderNutritionTooltip(event.getGuiGraphics(),Minecraft.getInstance(),layout,event.getMouseX(),event.getMouseY());
+            if (panelBounds(event.getScreen()).contains(event.getMouseX(), event.getMouseY()))
+                for (Action action : actions(layout))
+                    if (!action.explanation().isBlank() && action.contains(event.getMouseX(), event.getMouseY() + recordScroll))
+                        event.getGuiGraphics().renderTooltip(Minecraft.getInstance().font,
+                            Component.literal(action.explanation()), event.getMouseX(), event.getMouseY());
             var frame=FRAME.get();
             int contentY=event.getMouseY()+recordScroll-layout.y();
             boolean nutritionHover=layout.narrow() && contentY>=310 && contentY<310+AspectIdentity.values().length*34;
@@ -216,11 +225,25 @@ public final class JournalClient {
     @SubscribeEvent public static void closing(ScreenEvent.Closing event){
         if(warnedScreen==event.getScreen()){warnedScreen=null;warnedSize=null;}
         if(!owned(event.getScreen()))return;
+        MendUi.clear();
         var player=Minecraft.getInstance().player;
         if(player!=null)com.bettercontent.betterdeathsdoor.network.RevivalNetwork.CHANNEL.sendToServer(new com.bettercontent.betterdeathsdoor.network.BodyActionPacket(player.getUUID(),com.bettercontent.betterdeathsdoor.network.BodyActionPacket.CLOSE));
     }
-    private record Action(String label,int x,int y,int width,int height,Runnable run){
+    private record Action(String label,int x,int y,int width,int height,Runnable run,
+                          boolean enabled,String explanation){
+        Action(String label,int x,int y,int width,int height,Runnable run) {
+            this(label,x,y,width,height,run,true,"");
+        }
         boolean contains(double mx,double my){return mx>=x&&mx<x+width&&my>=y&&my<y+height;}
+    }
+    private static Action mendAction(int x, int y, int width) {
+        var player = Minecraft.getInstance().player;
+        BodyView body = player == null ? null : ClientRevivalState.get(player.getUUID()).orElse(null);
+        var view = MendUi.presentation(body);
+        return new Action(view.action(), x, y, width, 18, () -> {
+            var currentPlayer = Minecraft.getInstance().player;
+            if (currentPlayer != null) ClientRevivalState.get(currentPlayer.getUUID()).ifPresent(MendUi::toggle);
+        }, view.enabled(), view.detail() + " / " + view.status());
     }
     private static List<Action> actions(Layout l){
         int w=(l.innerWidth()-12)/2;
@@ -228,20 +251,20 @@ public final class JournalClient {
             new Action("STATS",l.contentX(),l.y()+208,l.innerWidth(),18,()->Minecraft.getInstance().setScreen(new StatsScreen(Minecraft.getInstance().screen))),
             new Action("PLAN",l.contentX(),l.y()+232,l.innerWidth(),18,()->Minecraft.getInstance().setScreen(new AutoAllocationScreen(Minecraft.getInstance().screen))),
             new Action("STANCES",l.contentX(),l.y()+256,l.innerWidth(),18,()->{if(ModList.get().isLoaded("epicfight"))Minecraft.getInstance().setScreen(new StyleScreen(Minecraft.getInstance().screen));}),
-            new Action("MEND",l.contentX(),l.y()+modelTop(l)+63,l.innerWidth(),18,()->{var p=Minecraft.getInstance().player;if(p!=null)ClientRevivalState.get(p.getUUID()).ifPresent(MendUi::toggle);})
+            mendAction(l.contentX(),l.y()+modelTop(l)+63,l.innerWidth())
         );
         return List.of(
             new Action("STATS",l.contentX()+4,l.y()+116,w,18,()->Minecraft.getInstance().setScreen(new StatsScreen(Minecraft.getInstance().screen))),
             new Action("PLAN",l.contentX()+8+w,l.y()+116,w,18,()->Minecraft.getInstance().setScreen(new AutoAllocationScreen(Minecraft.getInstance().screen))),
             new Action("STANCES",l.contentX()+l.innerWidth()-79,l.y()+141,75,18,()->{if(ModList.get().isLoaded("epicfight"))Minecraft.getInstance().setScreen(new StyleScreen(Minecraft.getInstance().screen));}),
-            new Action("MEND",l.secondX(),l.y()+modelTop(l)+63,Math.min(92,l.columnWidth()),18,()->{var p=Minecraft.getInstance().player;if(p!=null)ClientRevivalState.get(p.getUUID()).ifPresent(MendUi::toggle);})
+            mendAction(l.secondX(),l.y()+modelTop(l)+63,Math.min(92,l.columnWidth()))
         );
     }
     private static void drawAction(GuiGraphics g, Minecraft mc, Action a) {
-        g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + a.height(), GREEN);
+        g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + a.height(), a.enabled() ? GREEN : FIELD);
         g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + 1, RULE);
         g.drawString(mc.font, a.label(), a.x() + (a.width() - mc.font.width(a.label())) / 2,
-            a.y() + 5, 0xfff9efd7, false);
+            a.y() + 5, a.enabled() ? 0xfff9efd7 : MUTED, false);
     }
     private static void allocate(ClientStatDef def) {
         var stats = ClientCache.INSTANCE.getStats();
@@ -326,7 +349,7 @@ public final class JournalClient {
             int bx=l.contentX()+5+(l.narrow()?0:(i%2)*(l.innerWidth()/2)), by=l.y()+62+(l.narrow()?i*17:(i/2)*13);
             if(e.getMouseX()>=bx && e.getMouseX()<bx+27 && y>=by && y<by+12){allocate(defs.get(i));e.setCanceled(true);return;}
         }
-        for(Action a:actions(l))if(a.contains(e.getMouseX(),y)){a.run().run();e.setCanceled(true);return;}
+        for(Action a:actions(l))if(a.contains(e.getMouseX(),y)){if(a.enabled())a.run().run();e.setCanceled(true);return;}
     }
     @SubscribeEvent public static void scroll(ScreenEvent.MouseScrolled.Pre e){
         if(!showRecord(e.getScreen())||!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())) return;
@@ -402,8 +425,8 @@ public final class JournalClient {
         else {
             int maims=body.get().regions().stream().mapToInt(BodyView.RegionView::total).sum();
             narrowText(g,mc,maims+(maims==1?" maim":" maims"),x,bodyY+25,width,maims>0?0xffed957e:INK);
-            narrowText(g,mc,maims==0?"No mend needed":"Mend ~"+Math.round(body.get().treatmentSeconds()*maims)+"s",x,bodyY+39,width,MUTED);
         }
+        MendUi.progress(g, mc.font, body.orElse(null), x, bodyY+39, width);
     }
     private static int modelHeight(Layout l) { return 90; }
     private static void renderRecordModel(GuiGraphics g, Minecraft mc, Layout l) {
@@ -450,13 +473,16 @@ public final class JournalClient {
     private static void renderBody(GuiGraphics g, Minecraft mc, int x, int y, int width) {
         if (mc.player == null) return;
         Optional<BodyView> current = ClientRevivalState.get(mc.player.getUUID());
-        if (current.isEmpty()) { g.drawString(mc.font, "Body syncing...", x, y, MUTED, false); return; }
+        if (current.isEmpty()) {
+            g.drawString(mc.font, "Body syncing...", x, y, MUTED, false);
+            MendUi.progress(g, mc.font, null, x, y + 14, width);
+            return;
+        }
         BodyView body = current.get();
         int maims = body.regions().stream().mapToInt(BodyView.RegionView::total).sum();
         g.drawString(mc.font, maims + (maims == 1 ? " maim" : " maims"), x, y,
             maims > 0 ? 0xffed957e : INK, false);
-        String estimate = maims == 0 ? "No mend needed" : "Mend ~" + Math.round(body.treatmentSeconds() * maims) + "s";
-        g.drawString(mc.font, estimate, x, y + 14, MUTED, false);
+        MendUi.progress(g, mc.font, body, x, y + 14, width);
     }
     private static void renderNutrition(GuiGraphics g, Minecraft mc, Layout l) {
         if (!ClientMetabolicState.isReady()) { g.drawString(mc.font, "Diet syncing...", l.contentX(), l.y() + 190, MUTED, false); return; }

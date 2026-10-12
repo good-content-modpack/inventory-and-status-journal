@@ -77,7 +77,12 @@ public final class EmiJournalBounds {
     public static void beforeRender(ScreenEvent.Render.Pre event) {
         if (!ModList.get().isLoaded("emi")) return;
         Screen screen = event.getScreen();
-        if (!JournalClient.owned(screen) || !JournalClient.showEmi(screen)) { if (original != null) restore(); return; }
+        if (!JournalClient.owned(screen) || !JournalClient.showEmi(screen)) {
+            if (original != null) restore();
+            NativeFavoritesLayout.apply(screen);
+            return;
+        }
+        NativeFavoritesLayout.restore();
         if (original == null) {
             original = EmiConfig.rightSidebarMargins;
             originalRows = EmiConfig.rightSidebarSize.values.getInt(1);
@@ -158,14 +163,17 @@ public final class EmiJournalBounds {
 
     @SubscribeEvent
     public static void opening(ScreenEvent.Opening event) {
+        NativeFavoritesLayout.restore();
         if (original == null || JournalClient.owned(event.getNewScreen())) return;
         restore();
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || original == null) return;
+        if (event.phase != TickEvent.Phase.END) return;
         Screen screen = Minecraft.getInstance().screen;
+        if (screen == null) NativeFavoritesLayout.restore();
+        if (original == null) return;
         if (!JournalClient.owned(screen) || !JournalClient.showEmi(screen)) restore();
     }
 
