@@ -17,6 +17,7 @@ minecraft {
 }
 repositories { mavenCentral(); maven("https://cursemaven.com") }
 val emiNative by configurations.creating { isTransitive = false }
+val curiosNative by configurations.creating { isTransitive = false }
 fun ownedJar(repository: String, artifact: String): java.io.File {
     val staged=providers.environmentVariable("BC_CUSTOM_MOD_JAR_DIR").orNull
     val jar=if(staged==null)file("../$repository/build/libs/$artifact")else file(staged).resolve(artifact)
@@ -25,6 +26,7 @@ fun ownedJar(repository: String, artifact: String): java.io.File {
 dependencies {
     minecraft("net.minecraftforge:forge:1.20.1-47.4.22")
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
+    add(curiosNative.name, "curse.maven:curios-api-309927:6418456")
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
     compileOnly(fg.deobf("curse.maven:emi-580555:8081375"))
     add(emiNative.name, "curse.maven:emi-580555:8081375")
@@ -110,7 +112,9 @@ val verifyRuntimeRefmap by tasks.registering {
             "JournalPanelRenderMixin" to mapOf("render" to "m_88315_",
                 "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;renderLabels(Lnet/minecraft/client/gui/GuiGraphics;II)V" to "m_280003_"),
             "NativeCuriosRecipeBookMixin" to mapOf(
-                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;toggleVisibility()V" to "m_100384_"),
+                "init" to "m_7856_", "containerTick" to "m_181908_", "render" to "m_88315_",
+                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;toggleVisibility()V" to "m_100384_",
+                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;init(IILnet/minecraft/client/Minecraft;ZLnet/minecraft/world/inventory/RecipeBookMenu;)V" to "m_100309_"),
             "JournalListBackgroundMixin" to mapOf("render" to "m_88315_",
                 "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "m_280246_"),
             "JournalContainerRenderMixin" to mapOf("render" to "m_109093_"),
@@ -169,8 +173,11 @@ val stageRuntimeJar by tasks.registering(Copy::class){
 }
 tasks.named<Test>("test") {
     useJUnitPlatform(); dependsOn(tasks.named("reobfJar"))
-    inputs.files(emiNative)
-    doFirst { systemProperty("journal.emi.native", emiNative.singleFile.absolutePath) }
+    inputs.files(emiNative, curiosNative)
+    doFirst {
+        systemProperty("journal.emi.native", emiNative.singleFile.absolutePath)
+        systemProperty("journal.curios.native", curiosNative.singleFile.absolutePath)
+    }
 }
 tasks.register("verifyFast"){dependsOn(tasks.named("compileJava"),tasks.named("processResources"))}
 tasks.register("verifyFull"){dependsOn(tasks.named("verifyFast"),tasks.named("test"),verifyNativeBoundary,verifyRuntimeRefmap)}

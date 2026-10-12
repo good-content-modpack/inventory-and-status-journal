@@ -72,18 +72,27 @@ class SeparateNativeInventoryTest {
         }
     }
 
-    @Test void nativeCuriosBookStillUsesNativeVisibilityAndScopedButtonRestoration() throws Exception {
+    @Test void nativeCuriosBookIsClosedBeforePlacementAndItsButtonCannotOpenIt() throws Exception {
         String bridge = source("mixin/NativeCuriosRecipeBookMixin.java");
-        assertTrue(bridge.contains("CuriosScreenV2"));
-        assertTrue(bridge.contains("NativeCuriosRecipeBook.personalScope()"));
-        assertTrue(bridge.contains("journal$setVisible(!book.isVisible())"));
-        assertTrue(bridge.contains("else book.toggleVisibility()"));
-        for (String forbidden : List.of("EmiConfig", "sendToServer", "new RecipeBookComponent"))
+        assertTrue(bridge.contains("CuriosScreen.class") && bridge.contains("CuriosScreenV2.class"));
+        assertTrue(bridge.contains("RecipeBookComponent;init(IILnet/minecraft/client/Minecraft;ZLnet/minecraft/world/inventory/RecipeBookMenu;)V"));
+        assertTrue(bridge.contains("shift = At.Shift.AFTER, remap = true"));
+        assertTrue(bridge.contains("journal$closeBeforePlacement"));
+        assertTrue(bridge.contains("journal$blockBookOpening"));
+        assertTrue(bridge.contains("method = \"containerTick\""));
+        assertTrue(bridge.contains("method = \"render\""));
+        assertTrue(bridge.contains("screen.init(Minecraft.getInstance(), screen.width, screen.height)"));
+        for (String forbidden : List.of("personalScope", "EmiConfig", "sendToServer", "new RecipeBookComponent", "book.toggleVisibility()"))
             assertFalse(bridge.contains(forbidden), forbidden);
         String scope = source("NativeCuriosRecipeBook.java");
-        assertTrue(scope.contains("button.visible = true"));
+        assertTrue(scope.contains("if (!book.isVisible()) return false"));
+        assertTrue(scope.contains("journal$setVisible(false)"));
+        assertTrue(scope.contains("button.visible = false") && scope.contains("button.active = false"));
+        assertTrue(scope.contains("name.equals(\"top.theillusivec4.curios.client.gui.CuriosScreen\")"));
+        assertTrue(scope.contains("name.equals(\"top.theillusivec4.curios.client.gui.CuriosScreenV2\")"));
         assertTrue(scope.contains("button.getX() == nativeScreen.getGuiLeft() + 104"));
         assertFalse(scope.contains("new ImageButton"));
+        assertFalse(scope.contains("NativeEquipmentSchema"));
         assertTrue(source("JournalClient.java").contains("priority=EventPriority.LOWEST"));
         assertTrue(source("mixin/NativeRecipeBookVisibilityAccess.java").contains("@Invoker(\"setVisible\")"));
     }

@@ -123,8 +123,8 @@ public final class JournalClient {
         Layout l=Layout.forScreen(s);return showRecord(s)?new java.awt.Rectangle(l.x(),l.y(),l.width(),l.height()):new java.awt.Rectangle();
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void restoreNativeBookButton(ScreenEvent.Init.Post event){
-        NativeCuriosRecipeBook.restoreNativeButton(event.getScreen());
+    public static void suppressNativeBookButton(ScreenEvent.Init.Post event){
+        NativeCuriosRecipeBook.suppressNativeButton(event.getScreen());
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void init(ScreenEvent.Init.Post event){
