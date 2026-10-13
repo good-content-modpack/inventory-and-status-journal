@@ -7,6 +7,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Presentation arithmetic/source boundaries, not native XP synchronization or visual acceptance. */
 class RecordExperienceTest {
+    @Test void reviewDataUsesPinnedCuriosNativeLoaderDirectories() throws Exception {
+        Path resources = Path.of("src/journalReview/resources");
+        try (var nativeJar = new java.util.zip.ZipFile(System.getProperty("journal.curios.native"))) {
+            for (String kind : new String[]{"slots", "entities"}) {
+                String type = kind.equals("slots") ? "CuriosSlotManager" : "CuriosEntityManager";
+                var entry = nativeJar.getEntry("top/theillusivec4/curios/common/data/" + type + ".class");
+                try (var input = nativeJar.getInputStream(entry)) {
+                    assertTrue(new String(input.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1).contains("curios/" + kind));
+                }
+                String name = kind.equals("slots") ? "better_backpack" : "player";
+                assertTrue(Files.isRegularFile(resources.resolve("data/curios/curios/" + kind + "/" + name + ".json")));
+            }
+        }
+        assertTrue(Files.readString(resources.resolve("pack.mcmeta")).contains("\"pack_format\":15"));
+    }
     @Test void gainSpendAndZeroAreReadOnlyCurrentProgressNotPeak() {
         assertEquals(0, RecordGeometry.xpFill(100, 0));
         assertEquals(25, RecordGeometry.xpFill(100, .25f));
