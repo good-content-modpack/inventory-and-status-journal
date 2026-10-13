@@ -63,7 +63,12 @@ may need the Favorites subpanel configured manually.
 
 Original Record and EMI Index/Favorites implementations remain on supported vanilla and native
 Curios inventory views, with or without an equipped backpack. Character information, Stats/Plan,
-stances, nutrition/aspects and body/Mend use existing gameplay APIs. Only the left Record player
+stances, nutrition/aspects and body/Mend use existing gameplay APIs. Record displays the native
+LocalPlayer's current XP level and progress toward the next level above Attributes in both layouts.
+Attribute points and Life peak have separate labels; neither is presented as current spendable XP.
+The XP display is read-only: no new XP state, packets, gameplay or HUD behavior. Shared Record-local
+offsets keep drawing, actions, nutrition tooltips and scroll bounds aligned below the XP section.
+Only the left Record player
 model is removed; the native central inventory/Curios model remains. Narrow and wide body sections
 share Death's Door's active Mend/Cancel action, progress percentage/bar and subject-bound status.
 Starting care is disabled while body data is unavailable or there are no injuries; completion,

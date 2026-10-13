@@ -16,7 +16,11 @@ class OriginalJournalPanelsTest {
         assertTrue(match.find(),name);
         int start=source.indexOf('{',match.start()), end=start+1, depth=1;
         while(depth>0){char c=source.charAt(end++);if(c=='{')depth++;else if(c=='}')depth--;}
-        String body=source.substring(start,end).replaceAll("//[^\\n]*", "").replaceAll("\\s+", "");
+        // The approved XP header moves these two panels without redesigning their content.
+        String body=source.substring(start,end)
+            .replace("RecordGeometry.afterHeader(63)", "63")
+            .replace("RecordGeometry.nutritionTop(false)", "190")
+            .replaceAll("//[^\\n]*", "").replaceAll("\\s+", "");
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
     @Test void originalRecordAndEmiMethodsPreserved() throws Exception {

@@ -12,6 +12,12 @@ group = "com.bettercontent"
 version = "0.1.0"
 base { archivesName.set("better-journal-inventory") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
+// Isolated stock-Forge production-JAR review support; never included in the main JAR.
+val journalReview by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output
+}
+configurations[journalReview.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[journalReview.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
 minecraft {
     mappings("official", "1.20.1")
 }
@@ -71,7 +77,7 @@ val verifyNativeBoundary by tasks.registering {
             val retiredCombined=setOf("CombinedInventoryLayout", "CombinedMenuAccess", "InitialPersonalCraftingSelection", "NativeCombinedInventory", "NativeCombinedMenuHost", "NativeCombinedScope", "NativeInventoryPresentationAccess", "NativeSavedTabVisibility", "PersonalCraftingComponent", "PersonalCraftingMetadata", "PersonalRecipeGrid")
             require(classes.none { it.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class") in retiredCombined || it.name.contains("/mixin/NativeCombined") || it.name.contains("/mixin/PersonalCrafting") || it.name.contains("/mixin/NativeBackpackContextAccess") || it.name.contains("/mixin/NativeEquippedOpenGuardMixin") }) { "Retired combined backpack integration shipped" }
             require(jar.getEntry("META-INF/accesstransformer.cfg") == null) { "Retired slot-coordinate access transformer shipped" }
-            require(classes.none{it.name.contains("journaltestsupport")||it.name.contains("nativeinventorytestsupport")||it.name.contains("runtimetestsupport")||it.name.substringAfterLast('/').startsWith("Storage")||it.name.substringAfterLast('/').startsWith("Portable")||it.name.contains("JournalMenu")||it.name.contains("JournalInventoryScreen")||it.name.contains("Surplus")||it.name.contains("BagFace")||it.name.contains("ForeignCrafting")}){"Retired inventory machinery or test fixture leaked into production"}
+            require(classes.none{it.name.contains("journalreview")||it.name.contains("journaltestsupport")||it.name.contains("nativeinventorytestsupport")||it.name.contains("runtimetestsupport")||it.name.substringAfterLast('/').startsWith("Storage")||it.name.substringAfterLast('/').startsWith("Portable")||it.name.contains("JournalMenu")||it.name.contains("JournalInventoryScreen")||it.name.contains("Surplus")||it.name.contains("BagFace")||it.name.contains("ForeignCrafting")}){"Retired inventory machinery or test fixture leaked into production"}
             classes.filter{it.name.contains("/mixin/")}.forEach { entry ->
                 val mixinName=entry.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class")
                 require(mixinName in allowed){"Unexpected runtime mixin ${entry.name}"}
@@ -178,6 +184,19 @@ tasks.named<Test>("test") {
         systemProperty("journal.emi.native", emiNative.singleFile.absolutePath)
         systemProperty("journal.curios.native", curiosNative.singleFile.absolutePath)
     }
+}
+val journalReviewSupportJar by tasks.registering(Jar::class) {
+    dependsOn(tasks.named(journalReview.classesTaskName))
+    archiveFileName.set("journal-review-support.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("review-support"))
+    from(journalReview.output)
+}
+reobf { create("journalReviewSupportJar") }
+tasks.register<Copy>("stageJournalReviewSupport") {
+    dependsOn(tasks.named("reobfJournalReviewSupportJar"))
+    from(layout.buildDirectory.file("reobfJournalReviewSupportJar/output.jar"))
+    into(layout.buildDirectory.dir("review-support"))
+    rename { "journal-review-support.jar" }
 }
 tasks.register("verifyFast"){dependsOn(tasks.named("compileJava"),tasks.named("processResources"))}
 tasks.register("verifyFull"){dependsOn(tasks.named("verifyFast"),tasks.named("test"),verifyNativeBoundary,verifyRuntimeRefmap)}

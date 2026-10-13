@@ -38,7 +38,7 @@ Historical combined-screen fixtures are not dependencies.
 | Personal crafting | Actual native Polymorph choices/server output on both Curios variants/vanilla fallback; native 2×2 EMI fit/rejection and close/remainders; Curios book/button stay closed/absent even with a saved open-book preference |
 | Native controls | Fighting Styles and Quark Sort visible on both Curios variants/vanilla fallback; human middle-click on native main inventory sorts once; equipment/offhand, carried cursor, overlaid controls, canceled events and disabled/unbound bindings do not sort; style selection/return retain usable native inventory |
 | Backpack crafting | Real installed native 3×3 upgrade, independent ingredients/refill/settings; native EMI and upstream Polymorph behavior, no injected personal target |
-| Panels | Original Stats/Plan/stances/body/Mend/nutrition/aspects, Index/Favorites, tooltips and temporary EMI configuration restoration on personal inventory only |
+| Panels | Current native XP level/progress after gain, enchantment spend and zero; separately labeled Attribute points and Life peak; original Stats/Plan/stances/body/Mend/nutrition/aspects, Index/Favorites, tooltips and temporary EMI configuration restoration on personal inventory only |
 | Narrow/theme/reload | Concurrent panels and native controls at supported narrow/wide sizes, below-fit warning, dark personal essentials with `enabled=false`, optional backpack theme, cache/reload release without icon changes; book remains suppressed through reopen, resize/reinitialization and reload |
 | Onboarding/foreign | Spectator→Survival→E and reopen; carried-cursor guard; Creative/chest/table/machine/placed/nested bag keep native behavior |
 
@@ -46,6 +46,31 @@ Capture actual framebuffer dimensions/GUI scale; wide reference is 3440×1440/sc
 same changed artifact for no-backpack and equipped cases, including opening separate native
 backpacks. Human/API verdict separation follows the shared contract. No old frame substitutes
 for current acceptance. No save migration, item recovery or storage requalification is claimed.
+
+## Isolated native review support
+
+`./gradlew stageJournalReviewSupport` builds the separate, reobfuscated
+`build/review-support/journal-review-support.jar`; it is not included in the production artifact.
+Use it only in explicitly authorized fresh stock-Forge client/server fixtures alongside the same
+staged production JARs and pinned upstream dependencies. Set `-Djournal.review.root=ABSOLUTE_PATH`
+for each process. Request files `server.request` and `client.request` are consumed once; wait for
+the respective `.ack` before the next request. Client `capture NAME` writes a real framebuffer PNG
+and current native screen/menu, geometry and native XP JSON after forty ticks. These are native API
+observations, not human control acceptance. The support never injects pointer/scroll/resize input.
+
+Server `admission` writes bounded native production observations on the connected network player:
+all installed BackpackItem tiers, armor/dispenser admissions, Curios API/handler contexts and simulated
+insert remainders, nonplayer wearing-mob eligibility and an unrelated chestplate control. It does
+not equip items or synthesize interaction; failures are retained in `backpack-admission.json`.
+Server setup requests: `xp-zero`, `xp-gain` (150 native XP), `xp-spend` (native enchantment cost of
+three levels), `bag`, `large-bag`, `no-bag`, `legacy`, `modern`, `stop`. Bag setup uses the native
+Curios `better_backpack` fixture slot and is not evidence of human equip/admission behavior. Client requests:
+`inventory`, `curios`, `backpack`, `close`, `reload`, `capture NAME`, `stop`. Open requests call
+native screen/packet APIs, never substitute a custom menu. The fixture supplies only a better_backpack slot,
+so ordinary inventory also exercises vanilla fallback before explicit Curios open requests.
+Launch separate narrow/wide geometry profiles through startup resolution/options; do not automate
+resizing or scroll to expose cropped Record contents. Human tooltips/actions/scroll remain a
+separate required verdict. Hash all production/support/upstream bytes before and after review.
 
 ## Task handoff
 
