@@ -60,7 +60,10 @@ observations, not human control acceptance. The support never injects pointer/sc
 
 Server `admission` writes bounded native production observations on the connected network player:
 all installed BackpackItem tiers, armor/dispenser admissions, Curios API/handler contexts and simulated
-insert remainders, nonplayer wearing-mob eligibility and an unrelated chestplate control. It does
+insert remainders, nonplayer wearing-mob eligibility, nonbackpack rejection in the functional
+better_backpack slot and unrelated chestplate/Curios controls. A bounded test-only competing
+CurioEquipEvent ALLOW listener is registered for the observation and unregistered in finally;
+this checks the installed production final-admission guard rather than trusting a prior event result. It does
 not equip items or synthesize interaction; failures are retained in `backpack-admission.json`.
 Server setup requests: `xp-zero`, `xp-gain` (150 native XP), `xp-spend` (native enchantment cost of
 three levels), `bag`, `large-bag`, `no-bag`, `legacy`, `modern`, `stop`. Bag setup uses the native

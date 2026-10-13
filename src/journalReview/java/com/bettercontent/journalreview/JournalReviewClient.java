@@ -44,7 +44,13 @@ public final class JournalReviewClient {
             return;
         }
         if (request.equals("stop")) { mc.stop(); return; }
-        if (request.equals("reload")) { mc.reloadResourcePacks(); return; }
+        if (request.equals("reload")) {
+            mc.reloadResourcePacks().thenRun(() -> {
+                try { Files.writeString(JournalReview.root().resolve("client.ack"), "reload"); }
+                catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+            });
+            return;
+        }
         if (mc.player == null) throw new IllegalStateException("Review player absent");
         switch (request) {
             case "close" -> mc.player.closeContainer();

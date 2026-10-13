@@ -457,7 +457,7 @@ public final class JournalClient {
         renderBody(g, mc, healthX, top + 25, l.columnWidth());
     }
     private static int nutritionRowHeight(Layout l) {
-        return Math.max(14, Math.min(20, (l.height() - 300) / AspectIdentity.values().length));
+        return RecordGeometry.nutritionRowHeight(l.height(), AspectIdentity.values().length);
     }
     private static void renderStats(GuiGraphics g, Minecraft mc, Layout l) {
         var stats = ClientCache.INSTANCE.getStats();

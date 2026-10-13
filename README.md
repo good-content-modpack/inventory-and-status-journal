@@ -68,6 +68,7 @@ LocalPlayer's current XP level and progress toward the next level above Attribut
 Attribute points and Life peak have separate labels; neither is presented as current spendable XP.
 The XP display is read-only: no new XP state, packets, gameplay or HUD behavior. Shared Record-local
 offsets keep drawing, actions, nutrition tooltips and scroll bounds aligned below the XP section.
+The wide nutrition row budget reserves the XP header so the reference layout keeps Mend visible.
 Only the left Record player
 model is removed; the native central inventory/Curios model remains. Narrow and wide body sections
 share Death's Door's active Mend/Cancel action, progress percentage/bar and subject-bound status.

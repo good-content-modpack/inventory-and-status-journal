@@ -21,6 +21,10 @@ class RecordExperienceTest {
             }
         }
         assertTrue(Files.readString(resources.resolve("pack.mcmeta")).contains("\"pack_format\":15"));
+        // Native Sophisticated Curios discovery queries item-slot metadata, not equip-event results.
+        String tags = Files.readString(resources.resolve("data/curios/tags/items/better_backpack.json"));
+        for (String tier : new String[]{"backpack", "copper_backpack", "iron_backpack", "gold_backpack", "diamond_backpack", "netherite_backpack"})
+            assertTrue(tags.contains("\"sophisticatedbackpacks:" + tier + "\""));
     }
     @Test void gainSpendAndZeroAreReadOnlyCurrentProgressNotPeak() {
         assertEquals(0, RecordGeometry.xpFill(100, 0));
@@ -30,6 +34,13 @@ class RecordExperienceTest {
         assertEquals(0, RecordGeometry.xpFill(100, Float.NaN));
         assertEquals(100, RecordGeometry.xpFill(100, 2));
         assertEquals(0, RecordGeometry.xpFill(100, -1));
+    }
+    @Test void referenceWideBudgetReservesTheXpHeaderAndKeepsMendVisible() {
+        int panelHeight = 464;
+        int rows = RecordGeometry.nutritionRowHeight(panelHeight, 8);
+        assertEquals(14, rows);
+        assertTrue(RecordGeometry.modelTop(false, 8, rows) + 63 + 18 < panelHeight - 3);
+        assertEquals(20, RecordGeometry.nutritionRowHeight(600, 8));
     }
     @Test void bothLayoutsDeriveScrollBodyAndNutritionFromTheSameShift() {
         for (boolean narrow : new boolean[]{false, true}) {

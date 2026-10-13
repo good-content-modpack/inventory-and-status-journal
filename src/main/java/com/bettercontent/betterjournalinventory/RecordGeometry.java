@@ -8,6 +8,9 @@ final class RecordGeometry {
     static final int PEAK_TOP = 100;
     static final int CONTENT_SHIFT = 53;
     static int afterHeader(int originalOffset) { return originalOffset + CONTENT_SHIFT; }
+    static int nutritionRowHeight(int panelHeight, int aspects) {
+        return Math.max(14, Math.min(20, (panelHeight - 300 - CONTENT_SHIFT) / aspects));
+    }
     static int nutritionTop(boolean narrow) { return afterHeader(narrow ? 310 : 190); }
     static int modelTop(boolean narrow, int aspects, int rowHeight) {
         return afterHeader(narrow ? 318 + aspects * 34 : 198 + aspects * rowHeight);
