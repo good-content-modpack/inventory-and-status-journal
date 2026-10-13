@@ -10,6 +10,8 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import top.theillusivec4.curios.common.network.NetworkHandler;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
+import net.p3pp3rf1y.sophisticatedbackpacks.network.SBPPacketHandler;
+import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackOpenMessage;
 import java.nio.file.Files;
 
 /** Calls native open/reload APIs and captures the real framebuffer. Never synthesizes pointer input. */
@@ -56,12 +58,7 @@ public final class JournalReviewClient {
             case "close" -> mc.player.closeContainer();
             case "inventory" -> mc.setScreen(new InventoryScreen(mc.player));
             case "curios" -> NetworkHandler.INSTANCE.sendToServer(new CPacketOpenCurios(ItemStack.EMPTY));
-            case "backpack" -> {
-                var type = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.network.SBPPacketHandler");
-                var handler = type.getField("INSTANCE").get(null);
-                var message = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackOpenMessage").getConstructor().newInstance();
-                type.getMethod("sendToServer", Object.class).invoke(handler, message);
-            }
+            case "backpack" -> SBPPacketHandler.INSTANCE.sendToServer(new BackpackOpenMessage());
             default -> throw new IllegalArgumentException(request);
         }
         Files.writeString(JournalReview.root().resolve("client.ack"), request);

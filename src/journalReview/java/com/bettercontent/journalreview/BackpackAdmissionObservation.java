@@ -1,6 +1,7 @@
 package com.bettercontent.journalreview;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntityType;
@@ -21,8 +22,7 @@ final class BackpackAdmissionObservation {
         }
     }
     static void observe(ServerPlayer player) throws Exception {
-        Class<?> backpack = Class.forName("net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem");
-        var bags = BuiltInRegistries.ITEM.stream().filter(backpack::isInstance).toList();
+        var bags = BuiltInRegistries.ITEM.stream().filter(BackpackItem.class::isInstance).toList();
         var zombie = EntityType.ZOMBIE.create(player.serverLevel());
         if (zombie == null) throw new IllegalStateException("Native mob fixture absent");
         zombie.setCanPickUpLoot(true);

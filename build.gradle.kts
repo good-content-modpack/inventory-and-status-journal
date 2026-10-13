@@ -31,6 +31,8 @@ fun ownedJar(repository: String, artifact: String): java.io.File {
 }
 dependencies {
     minecraft("net.minecraftforge:forge:1.20.1-47.4.22")
+    add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-backpacks-422301:7916619"))
+    add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
     add(curiosNative.name, "curse.maven:curios-api-309927:6418456")
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
