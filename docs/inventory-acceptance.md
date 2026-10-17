@@ -12,8 +12,13 @@ Historical combined-screen fixtures are not dependencies.
 ## Local source boundaries
 
 - Ordinary Survival inventory requests native Curios when the twelve-slot schema is ready,
-  regardless of equipped backpack/root state. Vanilla stays usable pending response or readiness.
-  Carried-cursor, Creative and Spectator guards remain. No backpack request/search/repair.
+  regardless of equipped backpack/root state. Ready openings cancel the intermediate vanilla screen
+  and await the real native menu; three-second monotonic timeout or a second inventory press chooses
+  vanilla fallback. Escape/screen changes abandon the wait; late replies close natively without
+  exposing Curios or restoring replaced foreign menus. One outstanding untagged request is retained
+  until reply/connection reset; same-connection player/world changes abandon rather than forget
+  the pending reply. Fallback must not send another request. Capability-not-ready,
+  carried-cursor, Creative and Spectator guards remain. No backpack request/search/repair.
 - Journal owns presentation only on vanilla InventoryScreen and native CuriosScreen/CuriosScreenV2.
   Record/Index/Favorites, native model, body/Mend, Stats/Plan, stances and nutrition/aspects remain.
 - Personal 2×2 crafting and native EMI remain vanilla/Curios-owned. Curios Polymorph lookup/widget
@@ -41,6 +46,7 @@ Historical combined-screen fixtures are not dependencies.
 | Panels | Current native XP level/progress after gain, enchantment spend and zero; separately labeled Attribute points and Life peak; original Stats/Plan/stances/body/Mend/nutrition/aspects, Index/Favorites, tooltips and temporary EMI configuration restoration on personal inventory only |
 | Narrow/theme/reload | Concurrent panels and native controls at supported narrow/wide sizes, below-fit warning, dark personal essentials with `enabled=false`, optional backpack theme, cache/reload release without icon changes; book remains suppressed through reopen, resize/reinitialization and reload |
 | Onboarding/foreign | Spectator→Survival→E and reopen; carried-cursor guard; Creative/chest/table/machine/placed/nested bag keep native behavior |
+| Opening handoff | Both no-bag and equipped: no intermediate vanilla/Journal frame or layout jump; immediate/delayed native response; no duplicate request; second inventory press, Escape, timeout, foreign screen and disconnect/world change; native close of abandoned late replies; usable one-shot vanilla fallback without retries or ghost menus |
 
 Capture actual framebuffer dimensions/GUI scale; wide reference is 3440×1440/scale 3. Use the
 same changed artifact for no-backpack and equipped cases, including opening separate native

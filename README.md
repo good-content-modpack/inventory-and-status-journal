@@ -12,9 +12,18 @@ Forge 1.20.1 / Java 17. Identity remains `better_journal_inventory` / `better-jo
 
 Opening ordinary Survival inventory requests native Curios once when the existing standardized
 twelve-slot capability is ready. Backpack presence, initialization and contents do not affect this
-selection. Vanilla InventoryScreen remains usable until the server's native response and is the
-fallback when Curios is not ready. Capability-not-ready, carried-cursor, Creative and Spectator
-paths retain their normal native behavior.
+selection. When ready, the intermediate vanilla InventoryScreen opening is cancelled: the current
+view remains visible until the server opens the actual native Curios menu, so equipment and Journal
+panels appear together without a vanilla-to-Curios layout swap. No container is predicted locally.
+A monotonic three-second deadline opens usable vanilla fallback once without sending another request.
+A second inventory press chooses vanilla immediately; Escape or switching screens abandons the wait.
+A late abandoned native reply is cancelled and closed through the native menu lifecycle, preserving
+only a vanilla/non-container view, never a foreign menu the server replaced. Because the upstream
+request has no nonce, automatic opens remain on vanilla fallback until an abandoned reply drains
+or the connection changes. Player/world changes on the same connection abandon the wait but retain
+its late-reply tombstone. No automatic retries or custom opening protocol.
+Capability-not-ready, carried-cursor, Creative and Spectator paths retain their normal native behavior.
+These are source contracts; paired rendered and human-interaction acceptance remains independent.
 
 Sophisticated Backpacks opens separately through its own native controls. Journal does not redirect
 ordinary inventory to it, add equipment/model/personal-crafting slots, reserve lower screen space,

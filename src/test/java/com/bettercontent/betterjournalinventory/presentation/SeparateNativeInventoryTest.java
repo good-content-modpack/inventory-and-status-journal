@@ -21,7 +21,22 @@ class SeparateNativeInventoryTest {
         assertTrue(opening.contains("player.containerMenu != player.inventoryMenu"));
         assertTrue(opening.contains("handler.isEmpty()"));
         assertTrue(opening.contains("slots.getSlots() == 1"));
-        assertFalse(opening.contains("setNewScreen"), "Keep usable vanilla screen until native response");
+        assertFalse(opening.contains("setNewScreen"), "Never substitute a client-predicted container");
+        assertTrue(opening.indexOf("event.setCanceled(true);", opening.indexOf("REQUEST.begin("))
+                < opening.indexOf("sendToServer(new CPacketOpenCurios"), "Cancel intermediate vanilla before requesting native open");
+        assertTrue(opening.contains("nativeScreen.getMenu() == player.containerMenu"));
+        assertTrue(opening.contains("REQUEST.acceptResponse()"));
+        assertTrue(opening.contains("player.closeContainer()"), "Late abandoned menu must be closed natively");
+        assertTrue(opening.contains("old.getMenu() != player.inventoryMenu"), "Never restore replaced foreign menus");
+        assertTrue(opening.contains("if (fallback) return"), "Timeout fallback must not recurse");
+        assertTrue(opening.contains("REQUEST.expire(System.nanoTime())"));
+        assertTrue(opening.contains("mc.setScreen(new InventoryScreen(mc.player))"));
+        assertTrue(opening.contains("TickEvent.Phase.END"));
+        assertTrue(opening.contains("GLFW.GLFW_KEY_ESCAPE"));
+        assertTrue(opening.contains("connection != mc.getConnection()"));
+        assertTrue(opening.contains("playerIdentity != mc.player"));
+        assertTrue(opening.contains("levelIdentity != mc.level"));
+        assertTrue(opening.contains("mc.screen != origin"));
         for (String forbidden : List.of("BackpackOpenMessage", "SBPPacketHandler", "getContentsUuid", "getStackInSlot", "getCapability"))
             assertFalse(opening.contains(forbidden), forbidden);
     }
