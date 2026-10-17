@@ -72,7 +72,12 @@ may need the Favorites subpanel configured manually.
 
 Original Record and EMI Index/Favorites implementations remain on supported vanilla and native
 Curios inventory views, with or without an equipped backpack. Character information, Stats/Plan,
-stances, nutrition/aspects and body/Mend use existing gameplay APIs. Record displays the native
+stances, nutrition/aspects and body/Mend use existing gameplay APIs. The native inventory mob-effect
+panels (full rows, compact icons and their hover tooltips) are suppressed on Journal-owned vanilla
+and both Curios screens, with or without an equipped backpack and regardless of optional presentation
+settings. Journal effects presentation remains authoritative there; active buffs/debuffs and HUD icons
+are unchanged. Separate backpack and foreign screens retain native effect rendering.
+Record displays the native
 LocalPlayer's current XP level and progress toward the next level above Attributes in both layouts.
 Attribute points and Life peak have separate labels; neither is presented as current spendable XP.
 The XP display is read-only: no new XP state, packets, gameplay or HUD behavior. Shared Record-local

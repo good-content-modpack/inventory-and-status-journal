@@ -21,6 +21,9 @@ Historical combined-screen fixtures are not dependencies.
   carried-cursor, Creative and Spectator guards remain. No backpack request/search/repair.
 - Journal owns presentation only on vanilla InventoryScreen and native CuriosScreen/CuriosScreenV2.
   Record/Index/Favorites, native model, body/Mend, Stats/Plan, stances and nutrition/aspects remain.
+  Forge's inventory mob-effect render event is canceled only on these Journal-owned screens,
+  suppressing full/compact native effect panels and tooltips independently of optional presentation
+  settings or equipped bags. Actual effects, HUD icons and foreign/backpack screens remain untouched.
 - Personal 2×2 crafting and native EMI remain vanilla/Curios-owned. Curios Polymorph lookup/widget
   remains scoped to native personal inventory. Both exact Curios screen variants suppress the
   vanilla book/button regardless of equipment readiness or presentation settings; vanilla fallback
@@ -43,6 +46,7 @@ Historical combined-screen fixtures are not dependencies.
 | Personal crafting | Actual native Polymorph choices/server output on both Curios variants/vanilla fallback; native 2×2 EMI fit/rejection and close/remainders; Curios book/button stay closed/absent even with a saved open-book preference |
 | Native controls | Fighting Styles and Quark Sort visible on both Curios variants/vanilla fallback; human middle-click on native main inventory sorts once; equipment/offhand, carried cursor, overlaid controls, canceled events and disabled/unbound bindings do not sort; style selection/return retain usable native inventory |
 | Backpack crafting | Real installed native 3×3 upgrade, independent ingredients/refill/settings; native EMI and upstream Polymorph behavior, no injected personal target |
+| Effects | With active beneficial and harmful effects on both personal paths and vanilla/Curios variants, no native full/compact effect panel or tooltip; Journal UI remains; active durations/HUD icons unchanged; separate backpack/foreign native behavior retained, including optional presentation disabled and reload |
 | Panels | Current native XP level/progress after gain, enchantment spend and zero; separately labeled Attribute points and Life peak; original Stats/Plan/stances/body/Mend/nutrition/aspects, Index/Favorites, tooltips and temporary EMI configuration restoration on personal inventory only |
 | Narrow/theme/reload | Concurrent panels and native controls at supported narrow/wide sizes, below-fit warning, dark personal essentials with `enabled=false`, optional backpack theme, cache/reload release without icon changes; book remains suppressed through reopen, resize/reinitialization and reload |
 | Onboarding/foreign | Spectator→Survival→E and reopen; carried-cursor guard; Creative/chest/table/machine/placed/nested bag keep native behavior |

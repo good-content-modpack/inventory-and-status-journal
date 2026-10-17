@@ -123,6 +123,12 @@ public final class JournalClient {
         Layout l=Layout.forScreen(s);return showRecord(s)?new java.awt.Rectangle(l.x(),l.y(),l.width(),l.height()):new java.awt.Rectangle();
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void suppressNativeInventoryEffects(ScreenEvent.RenderInventoryMobEffects event){
+        // Journal owns personal-inventory effects presentation, including compact icons/tooltips.
+        // Do not touch active effects, HUD icons, or separate backpack/foreign screens.
+        if(owned(event.getScreen()))event.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void suppressNativeBookButton(ScreenEvent.Init.Post event){
         NativeCuriosRecipeBook.suppressNativeButton(event.getScreen());
     }
