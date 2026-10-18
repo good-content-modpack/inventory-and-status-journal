@@ -132,5 +132,7 @@ frames do not prove current behavior. No fresh runtime verification, historical 
 or affected-save migration is claimed here. No data migration is introduced: existing native
 inventory/equipment/backpack data remain native-owned.
 
-Worlds, screenshots, candidates and reports are disposable at handoff under the shared policy.
+Retain worlds, screenshots, candidates and reports across handoffs by default under the
+[shared retention policy](../../better-content-modpack/docs/policies/generated-data.md).
+Finishing activity deletes nothing; purge is separately gated.
 Do not use deleted fixture paths or earlier verdicts as current proof.

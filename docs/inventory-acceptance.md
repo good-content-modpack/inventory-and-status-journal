@@ -88,6 +88,8 @@ separate required verdict. Hash all production/support/upstream bytes before and
 ## Task handoff
 
 During authorized diagnosis retain useful images/logs and report first failure and process cleanup.
-At final handoff delete worlds/saves/captures/candidates/evidence and idle builds/caches under
-[generated-data.md](../../../better-content-modpack/docs/policies/generated-data.md), including
-failed cases. There is no build-specific preservation or save-backup exemption.
+At final handoff retain worlds/saves/captures/candidates/evidence and builds/caches by default,
+including failed cases, under
+[generated-data.md](../../../better-content-modpack/docs/policies/generated-data.md).
+Finish closes activity and deletes nothing. Purge is separately gated and protects the last known
+good build and latest candidate with their support and evidence.
