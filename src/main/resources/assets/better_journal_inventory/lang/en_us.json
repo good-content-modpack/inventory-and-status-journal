@@ -1,0 +1,14 @@
+{
+  "journal.better_journal_inventory.maims": "MAIMS",
+  "journal.better_journal_inventory.injury": "%s — %s ×%s",
+  "journal.better_journal_inventory.body_syncing": "Body syncing…",
+  "journal.better_journal_inventory.no_maims": "No active maims",
+  "journal.better_journal_inventory.penalties": "Current injury penalties",
+  "journal.better_journal_inventory.health_penalty": "Maximum health: −%s",
+  "journal.better_journal_inventory.movement_penalty": "Movement speed: −%s",
+  "journal.better_journal_inventory.arm_penalty": "Attack damage, entity reach and block reach: −%s",
+  "journal.better_journal_inventory.geometry_penalty": "Epic Fight attack geometry: −%s",
+  "journal.better_journal_inventory.death_probability": "Death’s Door fatality chance: %s",
+  "journal.better_journal_inventory.treatment_seconds": "Treatment per maim: %ss",
+  "journal.better_journal_inventory.effects_no_room": "Effects need more GUI space (hover)"
+}

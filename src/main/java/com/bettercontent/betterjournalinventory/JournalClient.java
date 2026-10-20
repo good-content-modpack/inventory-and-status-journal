@@ -58,12 +58,16 @@ public final class JournalClient {
     static final int RULE=0xff987750, FIELD=0xff263a30, GREEN=0xcc243b2e;
     private static final ResourceLocation ASPECT_BADGES=new ResourceLocation("better_survival_physiology","textures/gui/aspect_badges.png");
     private static int recordScroll;
+    private static java.util.UUID recordSubject;
     private static final ThreadLocal<PresentationFrame> FRAME = new ThreadLocal<>();
     private static Screen warnedScreen;
     private static String warnedSize;
     private static final class PresentationFrame {
         final Screen screen; final JournalPanelFrame panels = new JournalPanelFrame();
         final List<TruncatedLabel> labels = new ArrayList<>();
+        JournalEffects.View effects;
+        boolean effectsDrawn;
+        List<net.minecraft.util.FormattedCharSequence> injuries;
         PresentationFrame(Screen screen) { this.screen = screen; }
     }
     private record TruncatedLabel(String text, int x, int y, int width) {}
@@ -91,6 +95,14 @@ public final class JournalClient {
         }
         if (screen.getClass().getName().startsWith("top.theillusivec4.curios.client.gui.CuriosScreen")) left = Math.min(left, NativeScreenBounds.curiosDecorationLeft(nativeScreen));
         return JournalPanelLayout.fit(screen.width, screen.height, left, right, bottom);
+    }
+    static JournalEffects.View effects(Screen screen) {
+        var frame = FRAME.get();
+        if (frame != null && frame.screen == screen) {
+            if (frame.effects == null) frame.effects = JournalEffects.snapshot(screen, snapshot(screen));
+            return frame.effects;
+        }
+        return JournalEffects.snapshot(screen, snapshot(screen));
     }
     private record Layout(int x,int y,int width,int height,int centerX,int centerWidth,int emiX,int emiWidth) {
         static Layout forScreen(Screen screen) {
@@ -138,6 +150,8 @@ public final class JournalClient {
         com.bettercontent.betterrpgprogression.client.ui.InventoryStatsOverlay.setJournalPanelHost(JournalClient::managesBodyPanel);
         if(!owned(event.getScreen()))return;
         recordScroll=0;
+        recordSubject=null;
+        JournalEffects.clear();
         MendUi.clear();
         var player = Minecraft.getInstance().player;
         if (player != null) MendUi.observe(ClientRevivalState.get(player.getUUID()).orElse(null));
@@ -162,6 +176,8 @@ public final class JournalClient {
     }
     private static void drawRecord(GuiGraphics g,Screen screen,GuiGraphics ignored,int mx,int my,boolean input){
         Layout l=Layout.forScreen(screen);var mc=Minecraft.getInstance();
+        var subject = mc.player == null ? null : mc.player.getUUID();
+        if (!java.util.Objects.equals(recordSubject, subject)) { recordScroll = 0; recordSubject = subject; }
         panel(g,l.x(),l.y(),l.width(),l.height());
         g.enableScissor(l.x()+3,l.y()+3,l.x()+l.width()-3,l.y()+l.height()-3);
         recordScroll = Math.min(recordScroll, Math.max(0, recordContentHeight(mc,l)-l.height()));
@@ -177,7 +193,7 @@ public final class JournalClient {
         var presentationFrame=FRAME.get();
         boolean modalFallback=presentationFrame!=null && presentationFrame.screen==event.getScreen() && !presentationFrame.panels.drawn();
         renderPersistentPanels(event.getScreen(), event.getGuiGraphics());
-        renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics());
+        renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
         if(modalFallback && showEmi(event.getScreen()) && ModList.get().isLoaded("emi")) EmiJournalBounds.renderModal(event.getGuiGraphics(),event.getMouseX(),event.getMouseY(),event.getPartialTick());
         if(showEmi(event.getScreen()) && ModList.get().isLoaded("emi"))renderEmiNavigation(event.getGuiGraphics(),Minecraft.getInstance(),event.getScreen());
         if(showRecord(event.getScreen())) {
@@ -198,8 +214,13 @@ public final class JournalClient {
                 }
             }
         }
+        if (owned(event.getScreen()) && snapshot(event.getScreen()).supported()) {
+            var nativeScreen = (AbstractContainerScreen<?>)event.getScreen();
+            if (nativeScreen.getMenu().getCarried().isEmpty())
+                JournalEffects.tooltip(event.getGuiGraphics(), effects(event.getScreen()), event.getMouseX(), event.getMouseY());
+        }
     }
-    private static void renderUnsupportedNotice(Screen screen, GuiGraphics graphics) {
+    private static void renderUnsupportedNotice(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
         if (!owned(screen)) return;
         var layout = snapshot(screen);
         if (layout.supported()) return;
@@ -207,6 +228,8 @@ public final class JournalClient {
         String message = screen.getTitle().getString() + " (" + screen.getClass().getSimpleName()
             + "): Journal panels require GUI " + layout.minimumWidth() + "x" + layout.minimumHeight()
             + "; current " + screen.width + "x" + screen.height + ". Native inventory remains available.";
+        var effectView = effects(screen);
+        if (!effectView.effects().isEmpty()) message += " Effects: hover this notice for details.";
         int width = Math.max(1, screen.width - 32);
         var lines = font.split(Component.literal(message), width - 12);
         int height = lines.size() * font.lineHeight + 12;
@@ -217,13 +240,20 @@ public final class JournalClient {
             panel(graphics, 16, 8, width, height);
             for (int i = 0; i < lines.size(); i++)
                 graphics.drawString(font, lines.get(i), 22, 14 + i * font.lineHeight, INK, false);
+            if (mouseX >= 16 && mouseX < 16 + width && mouseY >= 8 && mouseY < 8 + height
+                    && ((AbstractContainerScreen<?>)screen).getMenu().getCarried().isEmpty())
+                JournalEffects.tooltipAll(graphics, effectView, mouseX, mouseY);
         } finally { graphics.pose().popPose(); }
     }
     public static void renderPersistentPanels(Screen screen,GuiGraphics graphics){
         if (!owned(screen)) return;
         warnFit(screen);
-        if (!showRecord(screen)) return;
         var frame = FRAME.get();
+        if (frame == null || frame.screen != screen || !frame.effectsDrawn) {
+            JournalEffects.draw(graphics, screen, effects(screen));
+            if (frame != null && frame.screen == screen) frame.effectsDrawn = true;
+        }
+        if (!showRecord(screen)) return;
         if (frame != null && frame.screen == screen && frame.panels.drawn()) return;
         drawRecord(graphics,screen,graphics,0,0,false); drawEmiPanel(graphics,screen);
         if (frame != null && frame.screen == screen) frame.panels.markDrawn();
@@ -231,6 +261,7 @@ public final class JournalClient {
     @SubscribeEvent public static void closing(ScreenEvent.Closing event){
         if(warnedScreen==event.getScreen()){warnedScreen=null;warnedSize=null;}
         if(!owned(event.getScreen()))return;
+        JournalEffects.clear();
         MendUi.clear();
         var player=Minecraft.getInstance().player;
         if(player!=null)com.bettercontent.betterdeathsdoor.network.RevivalNetwork.CHANNEL.sendToServer(new com.bettercontent.betterdeathsdoor.network.BodyActionPacket(player.getUUID(),com.bettercontent.betterdeathsdoor.network.BodyActionPacket.CLOSE));
@@ -257,7 +288,7 @@ public final class JournalClient {
             new Action("STATS",l.contentX(),l.y()+RecordGeometry.afterHeader(208),l.innerWidth(),18,()->Minecraft.getInstance().setScreen(new StatsScreen(Minecraft.getInstance().screen))),
             new Action("PLAN",l.contentX(),l.y()+RecordGeometry.afterHeader(232),l.innerWidth(),18,()->Minecraft.getInstance().setScreen(new AutoAllocationScreen(Minecraft.getInstance().screen))),
             new Action("STANCES",l.contentX(),l.y()+RecordGeometry.afterHeader(256),l.innerWidth(),18,()->{if(ModList.get().isLoaded("epicfight"))Minecraft.getInstance().setScreen(new StyleScreen(Minecraft.getInstance().screen));}),
-            mendAction(l.contentX(),l.y()+modelTop(l)+63,l.innerWidth())
+            mendAction(l.contentX(),l.y()+healthTop(l)+63,l.innerWidth())
         );
         return List.of(
             new Action("STATS",l.contentX()+4,l.y()+RecordGeometry.afterHeader(116),w,18,()->Minecraft.getInstance().setScreen(new StatsScreen(Minecraft.getInstance().screen))),
@@ -344,6 +375,7 @@ public final class JournalClient {
             enabled ? INK : MUTED, false);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void click(ScreenEvent.MouseButtonPressed.Pre e){
+        if (owned(e.getScreen()) && JournalEffects.contains(effects(e.getScreen()), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
         if(!showRecord(e.getScreen()))return;
         if(snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())) { e.setCanceled(true); return; }
         if(!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()))return;
@@ -357,15 +389,18 @@ public final class JournalClient {
         }
         for(Action a:actions(l))if(a.contains(e.getMouseX(),y)){if(a.enabled())a.run().run();e.setCanceled(true);return;}
     }
-    @SubscribeEvent public static void scroll(ScreenEvent.MouseScrolled.Pre e){
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void scroll(ScreenEvent.MouseScrolled.Pre e){
+        if (owned(e.getScreen()) && JournalEffects.scroll(effects(e.getScreen()), e.getMouseX(), e.getMouseY(), e.getScrollDelta())) { e.setCanceled(true); return; }
         if(!showRecord(e.getScreen())||!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())) return;
         Layout l=Layout.forScreen(e.getScreen());int max=Math.max(0,recordContentHeight(Minecraft.getInstance(),l)-l.height());
         recordScroll=Math.max(0,Math.min(max,recordScroll-(int)Math.signum(e.getScrollDelta())*28));e.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void release(ScreenEvent.MouseButtonReleased.Pre e){
+        if (owned(e.getScreen()) && JournalEffects.contains(effects(e.getScreen()), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
         if(showRecord(e.getScreen()) && (panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()) || snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())))e.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void drag(ScreenEvent.MouseDragged.Pre e){
+        if (owned(e.getScreen()) && JournalEffects.contains(effects(e.getScreen()), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
         if(showRecord(e.getScreen()) && (panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()) || snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())))e.setCanceled(true);
     }
     private static void panel(GuiGraphics g,int x,int y,int w,int h){g.fill(x,y,x+w,y+h,PAPER);g.fill(x,y,x+w,y+2,RULE);g.fill(x,y+h-2,x+w,y+h,RULE);g.fill(x,y,x+2,y+h,RULE);g.fill(x+w-2,y,x+w,y+h,RULE);}
@@ -409,8 +444,34 @@ public final class JournalClient {
         narrowText(g, mc, label, x, y, Math.max(1, width - valueWidth - 6), MUTED);
         g.drawString(mc.font, value, x + width - valueWidth, y, INK, false);
     }
+    private static List<net.minecraft.util.FormattedCharSequence> injuryLines(Minecraft mc, Layout l) {
+        var frame = FRAME.get();
+        if (frame != null && frame.injuries != null) return frame.injuries;
+        var body = mc.player == null ? null : ClientRevivalState.get(mc.player.getUUID()).orElse(null);
+        List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
+        for (var line : JournalInjuries.lines(body, ModList.get().isLoaded("epicfight"))) {
+            lines.addAll(mc.font.split(line, Math.max(1, l.columnWidth())));
+            lines.add(net.minecraft.util.FormattedCharSequence.EMPTY);
+        }
+        if (frame != null) frame.injuries = List.copyOf(lines);
+        return lines;
+    }
+    private static int injuryHeight(Layout l) {
+        var mc = Minecraft.getInstance();
+        return injuryLines(mc, l).size() * (mc.font.lineHeight + 1);
+    }
+    private static int healthTop(Layout l) {
+        return RecordGeometry.healthTop(modelTop(l), l.narrow(), injuryHeight(l));
+    }
     private static int recordContentHeight(Minecraft mc, Layout l) {
-        return RecordGeometry.contentHeight(l.narrow(), AspectIdentity.values().length, nutritionRowHeight(l));
+        return RecordGeometry.injuryContentHeight(modelTop(l), l.narrow(), injuryHeight(l));
+    }
+    private static void renderInjuries(GuiGraphics g, Minecraft mc, Layout l) {
+        int y = l.y() + modelTop(l) + 4;
+        for (var line : injuryLines(mc, l)) {
+            g.drawString(mc.font, line, l.contentX(), y, INK, false);
+            y += mc.font.lineHeight + 1;
+        }
     }
     private static int modelTop(Layout l) { return RecordGeometry.modelTop(l.narrow(), AspectIdentity.values().length, nutritionRowHeight(l)); }
     private static void renderNarrowRecord(GuiGraphics g, Minecraft mc, Layout l) {
@@ -442,7 +503,9 @@ public final class JournalClient {
             g.fill(barX,row+23,barX+Math.round(barWidth*Math.max(0,Math.min(1,DietBenefits.value(state,aspect)))),row+27,0xff000000|aspect.color);
             for(float threshold:nutritionThresholds(aspect)) { int marker=barX+Math.round(barWidth*threshold); g.fill(marker,row+21,marker+1,row+29,RULE); }
         }
-        int bodyY=y+modelTop(l); divider(g,l,bodyY-6);
+        divider(g,l,y+modelTop(l)-6);
+        renderInjuries(g,mc,l);
+        int bodyY=y+healthTop(l); divider(g,l,bodyY-6);
         g.drawString(mc.font,"HEALTH",x,bodyY+4,INK,false);
         var player=mc.player;
         var body=player==null ? Optional.<BodyView>empty() : ClientRevivalState.get(player.getUUID());
@@ -458,6 +521,7 @@ public final class JournalClient {
         int top = l.y() + modelTop(l);
         divider(g, l, top - 6);
         // The native center owns the player model; preserve the original health/body column.
+        renderInjuries(g, mc, l);
         int healthX = l.secondX();
         g.drawString(mc.font, "HEALTH", healthX, top + 4, INK, false);
         renderBody(g, mc, healthX, top + 25, l.columnWidth());

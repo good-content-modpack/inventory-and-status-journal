@@ -12,7 +12,7 @@ class JournalMendFeedbackTest {
     }
     @Test void bothWidthsUseTheSameLiveSubjectPresentationAndToggle() throws Exception {
         String source = client();
-        assertTrue(source.contains("mendAction(l.contentX(),l.y()+modelTop(l)+63,l.innerWidth())"));
+        assertTrue(source.contains("mendAction(l.contentX(),l.y()+healthTop(l)+63,l.innerWidth())"));
         assertTrue(source.contains("mendAction(l.secondX(),l.y()+modelTop(l)+63,Math.min(92,l.columnWidth()))"));
         assertTrue(source.contains("var view = MendUi.presentation(body)"));
         assertTrue(source.contains("new Action(view.action()"));

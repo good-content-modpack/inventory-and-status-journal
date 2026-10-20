@@ -30,6 +30,17 @@ class NativeInventoryEffectsTest {
         assertFalse(scope.contains("Backpack"));
     }
 
+    @Test void essentialReplacementDrawsBeforeTheOptionalFitReturn() throws Exception {
+        String source = Files.readString(Path.of("src/main/java/com/bettercontent/betterjournalinventory/JournalClient.java"));
+        int start = source.indexOf("public static void renderPersistentPanels(");
+        String draw = source.substring(start, source.indexOf("@SubscribeEvent public static void closing", start));
+        assertTrue(draw.contains("if (!owned(screen)) return;"));
+        assertTrue(draw.indexOf("JournalEffects.draw(") < draw.indexOf("if (!showRecord(screen)) return;"));
+        assertFalse(draw.contains("enabled"));
+        assertTrue(draw.contains("frame.effectsDrawn = true"));
+        assertTrue(source.contains("JournalEffects.clear()"));
+    }
+
     @Test void bothPinnedCuriosVariantsInheritTheNativeEffectRenderer() throws Exception {
         Path pin = Path.of(System.getProperty("journal.curios.native"));
         assertEquals("452175b95ad3db6ff58bb8968f6bf7a9d1e0f480", HexFormat.of().formatHex(

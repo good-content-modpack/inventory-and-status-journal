@@ -57,8 +57,9 @@ Minecraft's native visibility operation immediately after initialization, before
 placement; later reopening triggers the screen's native reinitialization. This can save the shared
 crafting-book preference as closed. Vanilla fallback and foreign screens remain free to open their
 book under existing pack policy. No substitute EMI toggle or global EMI/FastBench setting change
-is introduced. Better Compat Fixes admits both Curios variants to Fighting Styles and native Quark
-buttons/middle-click routing; the Journal STANCES action remains available.
+is introduced. Better Compat Fixes admits both Curios variants to native Quark buttons/middle-click
+routing. Journal's Record STANCES action is the sole Fighting Styles entry on Journal-owned personal
+inventory; Compat retains its central button when Journal is absent, without optional class linkage.
 
 The pack's ordinary right sidebar reserves three native Favorites rows alongside Index, including
 backpacks, chests and machines. EMI forbids a type appearing in both pages and subpanels, so
@@ -75,8 +76,14 @@ Curios inventory views, with or without an equipped backpack. Character informat
 stances, nutrition/aspects and body/Mend use existing gameplay APIs. The native inventory mob-effect
 panels (full rows, compact icons and their hover tooltips) are suppressed on Journal-owned vanilla
 and both Curios screens, with or without an equipped backpack and regardless of optional presentation
-settings. Journal effects presentation remains authoritative there; active buffs/debuffs and HUD icons
-are unchanged. Separate backpack and foreign screens retain native effect rendering.
+settings. Essential Journal presentation replaces them with native-ordered, inventory-visible effects
+above the occupied native frame: icon/name/amplifier/duration rows, with hover-scoped scrolling.
+It uses native duration formatting and Forge visibility/icon/text hooks. At less than two rows of
+available height it falls back to compact icons with full hover details and an overflow indicator;
+if even icons cannot fit it shows an unsupported-geometry notice with the effect list on hover.
+Native slots stay fixed, including around recipe-book/Curios decoration and protruding controls.
+Effects bounds participate in the per-frame snapshot and EMI exclusions. Active buffs/debuffs and
+HUD icons are unchanged. Separate backpack and foreign screens retain native effect rendering.
 Record displays the native
 LocalPlayer's current XP level and progress toward the next level above Attributes in both layouts.
 Attribute points and Life peak have separate labels; neither is presented as current spendable XP.
@@ -88,6 +95,14 @@ model is removed; the native central inventory/Curios model remains. Narrow and 
 share Death's Door's active Mend/Cancel action, progress percentage/bar and subject-bound status.
 Starting care is disabled while body data is unavailable or there are no injuries; completion,
 cancellation and interruption feedback is brief and clears when closing/changing subjects.
+Active maims appear in deterministic region/type order with localized names and counts, without
+treated history. Wide Record places the list to the left of HEALTH/Mend; narrow Record stacks it
+above HEALTH. A separate current-injury summary uses server-supplied torso, combined-arm and summed
+clamped leg reductions, death probability and per-maim treatment time. Arm percentages appear once
+for attack damage/reach (and Epic Fight geometry when loaded), not as attack speed or additive
+per-injury penalties. These are injury contributions, not final attributes after other effects.
+Wrapped entries, summary and controls share measured content height and one Record scroll domain;
+unavailable bodies remain syncing, and zero injuries do not produce a nonzero penalty summary.
 
 Record and Index/Favorites are persistent together. There are no hidden pages or Ctrl+J/toggle
 navigation. One immutable per-frame layout derives from native geometry, including recipe-book

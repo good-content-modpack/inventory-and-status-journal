@@ -20,6 +20,13 @@ public final class JournalEmiPlugin implements EmiPlugin {
                 Math.max(journal.getXSize(), JournalClient.emiPanelX(journal) - journal.getGuiLeft() - 8), journal.height - 16);
         });
         registry.addGenericExclusionArea((screen,consumer)->{
+            if (JournalClient.owned(screen)) {
+                var effects = JournalClient.effects(screen).layout();
+                if (effects.mode() != JournalEffectLayout.Mode.EMPTY) {
+                    var box = effects.box();
+                    consumer.accept(new Bounds(box.x(), box.y(), box.width(), box.height()));
+                }
+            }
             var r=JournalClient.panelBounds(screen);
             if(r.width>0 && r.height>0)consumer.accept(new Bounds(r.x,r.y,r.width,r.height));
             if (JournalClient.showEmi(screen)) {

@@ -18,6 +18,12 @@ final class RecordGeometry {
     static int contentHeight(boolean narrow, int aspects, int rowHeight) {
         return modelTop(narrow, aspects, rowHeight) + 90 + 12;
     }
+    static int healthTop(int bodyTop, boolean narrow, int injuryHeight) {
+        return bodyTop + (narrow ? injuryHeight + 20 : 0);
+    }
+    static int injuryContentHeight(int bodyTop, boolean narrow, int injuryHeight) {
+        return Math.max(healthTop(bodyTop, narrow, injuryHeight) + 102, bodyTop + injuryHeight + 16);
+    }
     static int xpFill(int width, float progress) {
         return Math.round(width * (Float.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0));
     }
