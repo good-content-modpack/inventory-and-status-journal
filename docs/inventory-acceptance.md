@@ -60,8 +60,11 @@ Historical combined-screen fixtures are not dependencies.
 
 Capture actual framebuffer dimensions/GUI scale; wide reference is 3440×1440/scale 3. Use the
 same changed artifact for no-backpack and equipped cases, including opening separate native
-backpacks. Human/API verdict separation follows the shared contract. No old frame substitutes
-for current acceptance. No save migration, item recovery or storage requalification is claimed.
+backpacks. Native API/action, LLM visual-review and human-interaction verdict separation follows the shared
+contract. Automated acceptance requires inspecting the actual paired current frames and verifying
+native behavior; a human-pointer gate is not required. Human actions described in the matrix
+remain optional separate observations, reported `NOT_PERFORMED` unless actually exercised. No old
+frame substitutes for current acceptance. No save migration, item recovery or storage requalification is claimed.
 
 ## Isolated native review support
 
@@ -72,7 +75,9 @@ staged production JARs and pinned upstream dependencies. Set `-Djournal.review.r
 for each process. Request files `server.request` and `client.request` are consumed once; wait for
 the respective `.ack` before the next request. Client `capture NAME` writes a real framebuffer PNG
 and current native screen/menu, geometry and native XP JSON after forty ticks. These are native API
-observations, not human control acceptance. The support never injects pointer/scroll/resize input.
+observations, not human control acceptance. Together with LLM review of the actual paired frames
+and the required native action checks, they can establish automated acceptance under the shared
+contract. The support never injects pointer/scroll/resize input.
 
 Server `admission` writes bounded native production observations on the connected network player:
 all installed BackpackItem tiers, armor/dispenser admissions, Curios API/handler contexts and simulated
@@ -89,7 +94,9 @@ native screen/packet APIs, never substitute a custom menu. The fixture supplies 
 so ordinary inventory also exercises vanilla fallback before explicit Curios open requests.
 Launch separate narrow/wide geometry profiles through startup resolution/options; do not automate
 resizing or scroll to expose cropped Record contents. Human tooltips/actions/scroll remain a
-separate required verdict. Hash all production/support/upstream bytes before and after review.
+separate nonblocking verdict, explicitly `NOT_PERFORMED` when not exercised. Native action and LLM
+frame review must still cover the affected behavior/presentation; capture existence alone is not
+acceptance. Hash all production/support/upstream bytes before and after review.
 
 ## Task handoff
 
