@@ -1,10 +1,35 @@
 package com.bettercontent.betterjournalinventory;
 
+import com.bettercontent.betterjournalinventory.diagnostics.PlaytestLog;
+import java.util.ArrayList;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Deterministic client handoff lifecycle, not a rendered/native-interaction verdict. */
 class NativeOpenRequestTest {
+    @Test void diagnosticAttemptsAreLocalAndTimedOutNativeResponsesAreNotSuccesses() {
+        var records = new ArrayList<String>();
+        PlaytestLog.Sink sink = new PlaytestLog.Sink() {
+            public boolean enabled(String category, String level) { return true; }
+            public void write(String category, String level, String message) { records.add(message); }
+        };
+        var request = new NativeOpenRequest(new PlaytestLog("better_journal_inventory", sink, () -> 0, new Properties()));
+        assertTrue(request.begin(0));
+        for (int i = 0; i < 100; i++) assertTrue(request.waiting());
+        assertEquals(1, records.size());
+        assertTrue(request.expire(NativeOpenRequest.TIMEOUT_NANOS));
+        assertFalse(request.acceptResponse());
+        assertEquals(3, records.size());
+        assertTrue(records.get(1).contains("reason=timeout"));
+        assertTrue(records.get(2).contains("result=drained"));
+        assertTrue(records.get(2).contains("local_attempt=1"));
+        assertTrue(request.begin(4_000_000_000L));
+        assertTrue(request.acceptResponse());
+        assertTrue(records.get(4).contains("local_attempt=2"));
+        assertTrue(records.get(4).contains("reason=native_response"));
+    }
+
     @Test void nativeReplyCompletesExactlyOneRequestAndAllowsReopening() {
         var request = new NativeOpenRequest();
         assertTrue(request.begin(100));

@@ -4,6 +4,19 @@
 
 This repository owns Journal presentation and authoring inputs. Read [local instructions](AGENTS.md)
 and the [shared documentation/policy index](../../better-content-modpack/docs/README.md).
+
+## Bounded playtest diagnostics
+
+Loader SLF4J `bc.playtest.better_journal_inventory.*` emits INFO startup/providers/own source
+(UNKNOWN when absent) and DEBUG local native-open admission, outstanding-reply rejection,
+abandon/timeout/drain/response/context-reset transitions. `local_attempt` is a monotonic local
+counter, not an upstream Curios packet nonce; unsolicited opens are explicitly distinguished.
+No menu prediction, packet aliases, inventory scans, item tags or parallel storage/history are
+introduced. Unchanged waiting ticks/render frames are silent. One shared 120/minute burst20
+budget, 256 aggregate keys, 2048-character record limit and 30-second summaries bound logging;
+disconnect/server stop clears logging keys without refilling allowance. Request tombstones stay
+owned by the existing state machine. Standalone remains INFO; the pack selects scoped DEBUG.
+Source checks do not establish paired native inventory visual/behavior acceptance.
 The sole shared acceptance contract is [native parity](../../better-content-modpack/docs/inventory-parity.md).
 
 Forge 1.20.1 / Java 17. Identity remains `better_journal_inventory` / `better-journal-inventory-0.1.0.jar`.
