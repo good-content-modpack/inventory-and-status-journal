@@ -69,7 +69,10 @@ class PersistentJournalPanelsTest {
         assertTrue(notice.contains("panel(graphics"));
         assertTrue(notice.contains("translate(0, 0, 600)"));
         assertTrue(notice.contains("finally { graphics.pose().popPose(); }"));
-        assertTrue(client.contains("renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics())"));
+        assertTrue(client.contains("renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics(), event.getMouseX(), event.getMouseY())"),
+                "Foreground notice must receive current native mouse coordinates for effect hover details");
+        assertFalse(client.contains("renderUnsupportedNotice(event.getScreen(), event.getGuiGraphics())"),
+                "Do not restore the obsolete no-coordinate notice call");
     }
     @Test void textureSubstitutionPrecedesAcceleratedInnerBlitBypass() throws Exception {
         assertTrue(source("mixin/JournalGuiTextureMixin.java").contains("blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V"));
