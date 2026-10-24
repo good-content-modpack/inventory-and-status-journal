@@ -1,12 +1,10 @@
 # Journal-specific native integration scenarios
 
-## Scope and authority
+## Scope
 
 This document owns local screen/layout scenarios and compatibility inspection details only.
 The sole shared completion, native-path parity and visual/interaction contract is
 [modpack inventory-parity.md](../../../better-content-modpack/docs/inventory-parity.md).
-Use [local instructions](../AGENTS.md) for source/staging commands and
-[shared testing](../../../better-content-modpack/docs/testing.md) for runtime authorization.
 Historical combined-screen fixtures are not dependencies.
 
 ## Local source boundaries
@@ -97,12 +95,3 @@ resizing or scroll to expose cropped Record contents. Human tooltips/actions/scr
 separate nonblocking verdict, explicitly `NOT_PERFORMED` when not exercised. Native action and LLM
 frame review must still cover the affected behavior/presentation; capture existence alone is not
 acceptance. Hash all production/support/upstream bytes before and after review.
-
-## Task handoff
-
-During authorized diagnosis retain useful images/logs and report first failure and process cleanup.
-At final handoff retain worlds/saves/captures/candidates/evidence and builds/caches by default,
-including failed cases, under
-[generated-data.md](../../../better-content-modpack/docs/policies/generated-data.md).
-Finish closes activity and deletes nothing. Purge is separately gated and protects the last known
-good build and latest candidate with their support and evidence.

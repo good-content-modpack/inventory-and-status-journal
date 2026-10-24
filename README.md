@@ -1,9 +1,8 @@
 # Better Journal Inventory — separate native inventory and backpacks
 
-## Scope and authority
+## Scope
 
-This repository owns Journal presentation and authoring inputs. Read [local instructions](AGENTS.md)
-and the [shared documentation/policy index](../../better-content-modpack/docs/README.md).
+This repository owns Journal presentation and authoring inputs.
 
 ## Bounded playtest diagnostics
 
@@ -139,7 +138,7 @@ slot-coordinate access transformer and direct Sophisticated API dependencies are
 
 ## Verification and current requirements
 
-Run the [local source/staging gate](AGENTS.md). Both staging and full verification validate the
+Both staging and full verification validate the
 final reobfuscated producer JAR's declared refmap, config/manifest registration, and every remapped
 Minecraft method/field reference in default and `searge` tables. Native Curios selectors marked
 `remap=false` remain native; their nested remapped Minecraft references are still checked. The
@@ -160,7 +159,4 @@ frames do not prove current behavior. No fresh runtime verification, historical 
 or affected-save migration is claimed here. No data migration is introduced: existing native
 inventory/equipment/backpack data remain native-owned.
 
-Retain worlds, screenshots, candidates and reports across handoffs by default under the
-[shared retention policy](../../better-content-modpack/docs/policies/generated-data.md).
-Finishing activity deletes nothing; purge is separately gated.
 Do not use deleted fixture paths or earlier verdicts as current proof.
