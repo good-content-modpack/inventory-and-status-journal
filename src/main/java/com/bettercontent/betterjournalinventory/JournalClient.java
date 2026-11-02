@@ -612,7 +612,13 @@ public final class JournalClient {
                 float threshold = thresholds[i];
                 int marker = barX + Math.round(barWidth * threshold);
                 if (Math.abs(mouseX - marker) > 4) continue;
-                String effect = DietBenefits.guide(aspect, state).get(i).effect();
+                String effect = DietBenefits.current(aspect, state);
+                for (var tier : DietBenefits.guide(aspect, state)) {
+                    if (Float.compare(tier.value(), threshold) == 0) {
+                        effect = tier.effect();
+                        break;
+                    }
+                }
                 g.renderComponentTooltip(mc.font, List.of(Component.literal(aspect.displayName + " / " + Math.round(threshold * 100) + "%"),
                     Component.literal(effect)), mouseX, mouseY);
                 return;
