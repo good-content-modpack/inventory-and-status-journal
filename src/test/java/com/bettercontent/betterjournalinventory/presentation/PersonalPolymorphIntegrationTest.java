@@ -60,17 +60,23 @@ class PersonalPolymorphIntegrationTest {
             assertTrue(refmap.contains("RecipeManager;m_44015_"), "Native recipe-lookup injection must be production mapped");
         }
     }
-    @Test void sharedRuntimeContractRetainsPairedNativeInventoryAcceptance() throws Exception {
-        Path contract = Path.of("../../better-content-modpack/src/test/kotlin/com/bettercontent/tests/InteractionRuntimeTest.kt");
+    @Test void sharedRuntimeContractRetainsMaintainedSmokeLifecycle() throws Exception {
+        // The pack deliberately retired InteractionRuntimeTest and its paired inventory campaign.
+        // Smoke verifies lifecycle only; it does not qualify those eight native inventory paths.
+        Path contract = Path.of("../../better-content-modpack/src/main/kotlin/com/bettercontent/tests/SessionLifecycle.kt");
         String runtime = Files.readString(contract);
-        for (String path : new String[] {"legacy-no-backpack", "legacy-equipped", "v2-no-backpack",
-                "v2-equipped", "vanilla-no-backpack", "vanilla-equipped", "separate-backpack", "separate-upgraded"}) {
-            assertTrue(runtime.contains("\"" + path + "\""), "Missing native inventory acceptance path: " + path);
+        String[] stages = {"driver.startServer()", "driver.awaitServerReady()", "driver.connectClient()",
+                "driver.awaitClientJoined()", "driver.heartbeat()"};
+        int previous = -1;
+        for (String stage : stages) {
+            int position = runtime.indexOf(stage);
+            assertTrue(position > previous, "Missing or reordered Smoke lifecycle stage: " + stage);
+            previous = position;
         }
-        assertTrue(runtime.contains("personal-$path-native-frame"), "Every paired path needs its own native frame");
-        assertTrue(runtime.contains("emi-verify-transfer"), "Native server must verify the selected recipe transfer");
-        assertTrue(runtime.contains("recipe == ordering.path(\"backing_recipe\").asText()"));
-        assertTrue(runtime.contains("cleanupFixtures"), "Runtime acceptance must clean up owned fixtures");
+        assertTrue(runtime.contains("driver.ensureConnected()"));
+        assertTrue(runtime.contains("driver.disconnectClient()"));
+        assertTrue(runtime.contains("driver.saveAndStopServer()"));
+        assertTrue(runtime.contains("driver.validate()"));
     }
     @Test void optionalClassesAreGuardedAndClientRegistrationIsPhysicalClientOnly() throws Exception {
         String setup = source("PolymorphClientSetup");
