@@ -11,7 +11,7 @@ class NutritionTooltipTest {
         String source = Files.readString(Path.of("src/main/java/com/bettercontent/betterjournalinventory/JournalClient.java"));
         String tooltip = source.substring(source.indexOf("private static void renderNutritionTooltip"), source.indexOf("static boolean scrollNutrition"));
         assertFalse(tooltip.contains(".get(i)"));
-        assertTrue(tooltip.contains("String effect = DietBenefits.current(aspect, state);"));
+        assertTrue(tooltip.contains("DietBenefits.current(aspect, state)"));
         assertTrue(tooltip.contains("for (var tier : DietBenefits.guide(aspect, state))"));
         assertTrue(tooltip.contains("Float.compare(tier.value(), threshold) == 0"));
         assertTrue(tooltip.contains("effect = tier.effect();"));

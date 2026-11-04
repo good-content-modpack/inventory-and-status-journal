@@ -15,6 +15,7 @@ import com.bettercontent.betterrpgprogression.common.network.packets.C2SApplySta
 import com.bettercontent.bettersurvivalphysiology.client.ClientMetabolicState;
 import com.bettercontent.bettersurvivalphysiology.presentation.AspectIdentity;
 import com.bettercontent.bettersurvivalphysiology.presentation.DietBenefits;
+import com.bettercontent.bettersurvivalphysiology.presentation.DietPresentation;
 import com.bettercontent.bettersurvivalphysiology.metabolism.MetabolicMath;
 import dev.emi.emi.config.SidebarSide;
 import dev.emi.emi.screen.EmiScreenManager;
@@ -206,7 +207,7 @@ public final class JournalClient {
                             Component.literal(action.explanation()), event.getMouseX(), event.getMouseY());
             var frame=FRAME.get();
             int contentY=event.getMouseY()+recordScroll-layout.y();
-            boolean nutritionHover=layout.narrow() && contentY>=RecordGeometry.nutritionTop(true) && contentY<RecordGeometry.nutritionTop(true)+AspectIdentity.values().length*34;
+            boolean nutritionHover=layout.narrow() && contentY>=RecordGeometry.nutritionTop(true) && contentY<RecordGeometry.nutritionTop(true)+nutritionCount(Minecraft.getInstance())*34;
             if(frame!=null && !nutritionHover && panelBounds(event.getScreen()).contains(event.getMouseX(),event.getMouseY())) for(var label:frame.labels) {
                 if(event.getMouseX()>=label.x() && event.getMouseX()<label.x()+label.width() && event.getMouseY()>=label.y() && event.getMouseY()<label.y()+10) {
                     event.getGuiGraphics().renderTooltip(Minecraft.getInstance().font,Component.literal(label.text()),event.getMouseX(),event.getMouseY());
@@ -473,7 +474,8 @@ public final class JournalClient {
             y += mc.font.lineHeight + 1;
         }
     }
-    private static int modelTop(Layout l) { return RecordGeometry.modelTop(l.narrow(), AspectIdentity.values().length, nutritionRowHeight(l)); }
+    private static int nutritionCount(Minecraft mc) { return DietPresentation.groups(mc.player).map(List::size).orElse(8); }
+    private static int modelTop(Layout l) { return RecordGeometry.modelTop(l.narrow(), nutritionCount(Minecraft.getInstance()), nutritionRowHeight(l)); }
     private static void renderNarrowRecord(GuiGraphics g, Minecraft mc, Layout l) {
         int x=l.contentX(), y=l.y(), width=l.innerWidth();
         g.drawString(mc.font,"RECORD",x,y+9,INK,false); divider(g,l,y+25);
@@ -492,15 +494,18 @@ public final class JournalClient {
         String stanceName=stance.rows().stream().filter(row->row.id().equals(stance.selected())).map(row->row.name()).findFirst().orElse("Default");
         narrowText(g,mc,stanceName,x,y+RecordGeometry.afterHeader(279),width,MUTED);
         g.drawString(mc.font,"NUTRITION",x,y+RecordGeometry.afterHeader(291),INK,false);
-        if(!ClientMetabolicState.isReady()) narrowText(g,mc,"Diet syncing...",x,y+RecordGeometry.nutritionTop(true),width,MUTED);
-        if(ClientMetabolicState.isReady()) for(var aspect:AspectIdentity.values()) {
-            int row=y+RecordGeometry.nutritionTop(true)+aspect.icon*34; var state=ClientMetabolicState.snapshot();
+        var nutrition = DietPresentation.groups(mc.player);
+        if(nutrition.isEmpty()) narrowText(g,mc,"Diet syncing...",x,y+RecordGeometry.nutritionTop(true),width,MUTED);
+        if(nutrition.isPresent()) for(int i=0;i<nutrition.get().size();i++) {
+            var group=nutrition.get().get(i);var aspect=group.aspect();
+            int row=y+RecordGeometry.nutritionTop(true)+i*34;
             g.fill(x,row,x+width,row+32,FIELD);
-            g.blit(ASPECT_BADGES,x+2,row+1,aspect.icon*18+1,1,16,16,144,18);
-            narrowText(g,mc,aspect.displayName,x+21,row+5,Math.max(1,width-23),INK);
+            if(aspect!=null)g.blit(ASPECT_BADGES,x+2,row+1,aspect.icon*18+1,1,16,16,144,18);
+            else g.fill(x+2,row+2,x+18,row+18,0xff000000|group.color());
+            narrowText(g,mc,group.name().getString(),x+21,row+5,Math.max(1,width-23),INK);
             int barX=x+4, barWidth=width-8;
             g.fill(barX,row+23,barX+barWidth,row+27,0xff0e1b18);
-            g.fill(barX,row+23,barX+Math.round(barWidth*Math.max(0,Math.min(1,DietBenefits.value(state,aspect)))),row+27,0xff000000|aspect.color);
+            g.fill(barX,row+23,barX+Math.round(barWidth*Math.max(0,Math.min(1,group.value()))),row+27,0xff000000|group.color());
             for(float threshold:nutritionThresholds(aspect)) { int marker=barX+Math.round(barWidth*threshold); g.fill(marker,row+21,marker+1,row+29,RULE); }
         }
         divider(g,l,y+modelTop(l)-6);
@@ -527,7 +532,7 @@ public final class JournalClient {
         renderBody(g, mc, healthX, top + 25, l.columnWidth());
     }
     private static int nutritionRowHeight(Layout l) {
-        return RecordGeometry.nutritionRowHeight(l.height(), AspectIdentity.values().length);
+        return RecordGeometry.nutritionRowHeight(l.height(), nutritionCount(Minecraft.getInstance()));
     }
     private static void renderStats(GuiGraphics g, Minecraft mc, Layout l) {
         var stats = ClientCache.INSTANCE.getStats();
@@ -573,58 +578,56 @@ public final class JournalClient {
         MendUi.progress(g, mc.font, body, x, y + 14, width);
     }
     private static void renderNutrition(GuiGraphics g, Minecraft mc, Layout l) {
-        if (!ClientMetabolicState.isReady()) { g.drawString(mc.font, "Diet syncing...", l.contentX(), l.y() + RecordGeometry.nutritionTop(false), MUTED, false); return; }
-        var state = ClientMetabolicState.snapshot();
+        var nutrition = DietPresentation.groups(mc.player);
+        if (nutrition.isEmpty()) { g.drawString(mc.font, "Diet syncing...", l.contentX(), l.y() + RecordGeometry.nutritionTop(false), MUTED, false); return; }
         int rowHeight = nutritionRowHeight(l);
         int x = l.contentX(), width = l.innerWidth();
-        for (var aspect : AspectIdentity.values()) {
-            int y = l.y() + RecordGeometry.nutritionTop(false) + aspect.icon * rowHeight;
-            int fillColor = 0xff000000 | aspect.color;
+        for (int index = 0; index < nutrition.get().size(); index++) {
+            var group = nutrition.get().get(index); var aspect = group.aspect();
+            int y = l.y() + RecordGeometry.nutritionTop(false) + index * rowHeight;
+            int fillColor = 0xff000000 | group.color();
             g.fill(x, y, x + width, y + rowHeight - 1, FIELD);
             g.fill(x, y, x + 2, y + rowHeight - 1, fillColor);
-            g.blit(ASPECT_BADGES, x + 4, y + Math.max(1, (rowHeight - 16) / 2), aspect.icon * 18 + 1, 1, 16, 16, 144, 18);
-            float value = DietBenefits.value(state, aspect);
-            g.drawString(mc.font, aspect.displayName, x + 23, y + (rowHeight - 8) / 2, INK, false);
+            if (aspect != null) g.blit(ASPECT_BADGES, x + 4, y + Math.max(1, (rowHeight - 16) / 2), aspect.icon * 18 + 1, 1, 16, 16, 144, 18);
+            else g.fill(x + 4, y + 3, x + 20, y + 19, fillColor);
+            g.drawString(mc.font, group.name(), x + 23, y + (rowHeight - 8) / 2, INK, false);
             int barX = x + 91, barY = y + (rowHeight - 4) / 2, barWidth = width - 99;
             g.fill(barX, barY, barX + barWidth, barY + 4, 0xffd0bd94);
-            g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, value))), barY + 4,
-                fillColor);
+            g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, group.value()))), barY + 4, fillColor);
             for (float threshold : nutritionThresholds(aspect)) {
                 int marker = barX + Math.round(barWidth * threshold);
                 g.fill(marker - 1, barY - 3, marker + 2, barY + 7, RULE);
-                g.fill(marker, barY - 2, marker + 1, barY + 6, value >= threshold ? INK : FIELD);
+                g.fill(marker, barY - 2, marker + 1, barY + 6, group.value() >= threshold ? INK : FIELD);
             }
         }
     }
     private static float[] nutritionThresholds(AspectIdentity aspect) { return new float[]{.20f, .40f, .60f, .80f}; }
     private static void renderNutritionTooltip(GuiGraphics g, Minecraft mc, Layout l, int mouseX, int mouseY) {
-        if (!ClientMetabolicState.isReady()) return;
-        var state = ClientMetabolicState.snapshot();
+        var nutrition = DietPresentation.groups(mc.player);
+        if (nutrition.isEmpty()) return;
+        var state = ClientMetabolicState.isReady() ? ClientMetabolicState.snapshot() : null;
         int rowHeight = nutritionRowHeight(l);
-        for (var aspect : AspectIdentity.values()) {
-            int y = l.y() + (RecordGeometry.nutritionTop(l.narrow()) + aspect.icon * (l.narrow() ? 34 : rowHeight)) - recordScroll;
+        for (int index = 0; index < nutrition.get().size(); index++) {
+            var group = nutrition.get().get(index); var aspect = group.aspect();
+            int y = l.y() + (RecordGeometry.nutritionTop(l.narrow()) + index * (l.narrow() ? 34 : rowHeight)) - recordScroll;
             int barX = l.contentX() + (l.narrow() ? 4 : 91), barWidth = l.innerWidth() - (l.narrow() ? 8 : 99);
             if (l.narrow()) rowHeight = 34;
             if (mouseY < y || mouseY >= y + rowHeight - 1 || mouseX < l.contentX() || mouseX >= l.x() + l.width() - 12) continue;
             if (mouseY < l.y() + 3 || mouseY >= l.y() + l.height() - 3) return;
             float[] thresholds = nutritionThresholds(aspect);
-            for (int i = 0; i < thresholds.length; i++) {
-                float threshold = thresholds[i];
+            for (float threshold : thresholds) {
                 int marker = barX + Math.round(barWidth * threshold);
                 if (Math.abs(mouseX - marker) > 4) continue;
-                String effect = DietBenefits.current(aspect, state);
-                for (var tier : DietBenefits.guide(aspect, state)) {
-                    if (Float.compare(tier.value(), threshold) == 0) {
-                        effect = tier.effect();
-                        break;
-                    }
+                String effect = aspect == null ? "Unsupported nutrition effect" : state == null ? "Effects syncing..." : DietBenefits.current(aspect, state);
+                if (aspect != null && state != null) for (var tier : DietBenefits.guide(aspect, state)) {
+                    if (Float.compare(tier.value(), threshold) == 0) { effect = tier.effect(); break; }
                 }
-                g.renderComponentTooltip(mc.font, List.of(Component.literal(aspect.displayName + " / " + Math.round(threshold * 100) + "%"),
+                g.renderComponentTooltip(mc.font, List.of(Component.literal(group.name().getString() + " / " + Math.round(threshold * 100) + "%"),
                     Component.literal(effect)), mouseX, mouseY);
                 return;
             }
-            g.renderComponentTooltip(mc.font, List.of(Component.literal(aspect.displayName + " / " + Math.round(DietBenefits.value(state, aspect) * 100) + "%"),
-                Component.literal(DietBenefits.current(aspect, state))), mouseX, mouseY);
+            g.renderComponentTooltip(mc.font, List.of(Component.literal(group.name().getString() + " / " + Math.round(group.value() * 100) + "%"),
+                Component.literal(aspect == null ? "Unsupported nutrition effect" : state == null ? "Effects syncing..." : DietBenefits.current(aspect, state))), mouseX, mouseY);
             return;
         }
     }
