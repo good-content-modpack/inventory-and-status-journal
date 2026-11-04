@@ -5,3 +5,5 @@ run-gametest/
 # Retained Log4j output, including compressed test-worker rollovers; not source inputs.
 /logs/
 *.log
+# Locally cached binaries; Packwiz metadata/hashes remain tracked separately.
+/gradle/wrapper/gradle-wrapper.jar
