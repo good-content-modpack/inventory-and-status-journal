@@ -18,7 +18,8 @@ public record JournalPanelLayout(boolean supported, int minimumWidth, int minimu
         // An off-centre native menu may need more room than a centred menu of the same size.
         requiredWidth = Math.max(requiredWidth, width + 2 * Math.max(Math.max(0, RECORD_MIN - recordWidth), Math.max(0, EMI_MIN - emiWidth)));
         return new JournalPanelLayout(supported, requiredWidth, requiredHeight,
-            new Box(nativeLeft - GAP - Math.max(0, recordWidth), GAP, Math.max(0, recordWidth), Math.max(0, height - 2 * GAP)),
-            new Box(nativeRight + GAP, GAP, Math.max(0, emiWidth), Math.max(0, height - 2 * GAP)), recordWidth < 260);
+            // Keep the outer edges fixed even when panel widths hit MAX on wide screens.
+            new Box(GAP, GAP, Math.max(0, recordWidth), Math.max(0, height - 2 * GAP)),
+            new Box(width - GAP - Math.max(0, emiWidth), GAP, Math.max(0, emiWidth), Math.max(0, height - 2 * GAP)), recordWidth < 260);
     }
 }

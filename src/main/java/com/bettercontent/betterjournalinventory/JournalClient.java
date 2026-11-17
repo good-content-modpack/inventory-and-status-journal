@@ -55,8 +55,8 @@ import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 /** Read-only character presentation attached to native screens. No menu/storage replacement. */
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class JournalClient {
-    static final int INK=0xfff4e6c7, MUTED=0xffc4b99e, PAPER=0xff182b26;
-    static final int RULE=0xff987750, FIELD=0xff263a30, GREEN=0xcc243b2e;
+    static final int INK=JournalPalette.TEXT, MUTED=JournalPalette.MUTED_TEXT, PAPER=JournalPalette.BACKGROUND;
+    static final int RULE=JournalPalette.BORDER, FIELD=JournalPalette.SURFACE, GREEN=JournalPalette.BUTTON_OVERLAY;
     private static final ResourceLocation ASPECT_BADGES=new ResourceLocation("better_survival_physiology","textures/gui/aspect_badges.png");
     private static int recordScroll;
     private static java.util.UUID recordSubject;
@@ -302,7 +302,7 @@ public final class JournalClient {
         g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + a.height(), a.enabled() ? GREEN : FIELD);
         g.fill(a.x(), a.y(), a.x() + a.width(), a.y() + 1, RULE);
         g.drawString(mc.font, a.label(), a.x() + (a.width() - mc.font.width(a.label())) / 2,
-            a.y() + 5, a.enabled() ? 0xfff9efd7 : MUTED, false);
+            a.y() + 5, a.enabled() ? INK : MUTED, false);
     }
     private static void allocate(ClientStatDef def) {
         var stats = ClientCache.INSTANCE.getStats();
@@ -408,7 +408,7 @@ public final class JournalClient {
     private static void divider(GuiGraphics g, Layout l, int y) { g.fill(l.contentX(), y, l.x() + l.width() - 12, y + 1, RULE); }
     private static void renderJournalContent(GuiGraphics g, Minecraft mc, Layout l) {
         int x = l.contentX();
-        g.drawString(mc.font, "RECORD", x, l.y() + 9, INK, false);
+        g.drawString(mc.font, "RECORD", x, l.y() + 9, JournalPalette.HEADING, false);
         divider(g, l, l.y() + 25);
         renderExperience(g, mc, l);
         g.fill(x, l.y() + RecordGeometry.ATTRIBUTE_TOP - 4, x + l.innerWidth(), l.y() + RecordGeometry.afterHeader(136), FIELD);
@@ -418,10 +418,10 @@ public final class JournalClient {
         String stance = StyleClientState.snapshot().selected();
         String stanceName = StyleClientState.snapshot().rows().stream()
             .filter(row -> row.id().equals(stance)).map(row -> row.name()).findFirst().orElse("Default");
-        g.drawString(mc.font, "STANCE", x + 4, l.y() + RecordGeometry.afterHeader(146), INK, false);
+        g.drawString(mc.font, "STANCE", x + 4, l.y() + RecordGeometry.afterHeader(146), JournalPalette.HEADING, false);
         g.drawString(mc.font, mc.font.plainSubstrByWidth(stanceName, l.innerWidth() - 100), x + 55, l.y() + RecordGeometry.afterHeader(146), MUTED, false);
         divider(g, l, l.y() + RecordGeometry.afterHeader(167));
-        g.drawString(mc.font, "NUTRITION", x, l.y() + RecordGeometry.afterHeader(175), INK, false);
+        g.drawString(mc.font, "NUTRITION", x, l.y() + RecordGeometry.afterHeader(175), JournalPalette.HEADING, false);
         renderNutrition(g, mc, l);
         renderRecordModel(g, mc, l);
     }
@@ -431,12 +431,12 @@ public final class JournalClient {
         if (player == null) narrowText(g, mc, "XP unavailable", x, y, width, MUTED);
         else attributeValue(g, mc, "XP level", Integer.toString(player.experienceLevel), x, y, width);
         g.fill(x, y + 14, x + width, y + 20, FIELD);
-        if (player != null) g.fill(x, y + 14, x + RecordGeometry.xpFill(width, player.experienceProgress), y + 20, 0xff91bc55);
+        if (player != null) g.fill(x, y + 14, x + RecordGeometry.xpFill(width, player.experienceProgress), y + 20, JournalPalette.PROGRESS);
         divider(g, l, y + 29);
     }
     private static void renderAttributeLabels(GuiGraphics g, Minecraft mc, Layout l, int x, int width) {
         var stats = ClientCache.INSTANCE.getStats();
-        narrowText(g, mc, "ATTRIBUTES", x, l.y() + RecordGeometry.ATTRIBUTE_TOP, width, INK);
+        narrowText(g, mc, "ATTRIBUTES", x, l.y() + RecordGeometry.ATTRIBUTE_TOP, width, JournalPalette.HEADING);
         attributeValue(g, mc, "Attribute points", Integer.toString(stats.getUnspent()), x, l.y() + RecordGeometry.POINTS_TOP, width);
         attributeValue(g, mc, "Life peak", Integer.toString(stats.getLifePeak()), x, l.y() + RecordGeometry.PEAK_TOP, width);
     }
@@ -478,7 +478,7 @@ public final class JournalClient {
     private static int modelTop(Layout l) { return RecordGeometry.modelTop(l.narrow(), nutritionCount(Minecraft.getInstance()), nutritionRowHeight(l)); }
     private static void renderNarrowRecord(GuiGraphics g, Minecraft mc, Layout l) {
         int x=l.contentX(), y=l.y(), width=l.innerWidth();
-        g.drawString(mc.font,"RECORD",x,y+9,INK,false); divider(g,l,y+25);
+        g.drawString(mc.font,"RECORD",x,y+9,JournalPalette.HEADING,false); divider(g,l,y+25);
         renderExperience(g, mc, l);
         renderAttributeLabels(g, mc, l, x, width);
         var defs=ClientCache.INSTANCE.getDefs();
@@ -493,7 +493,7 @@ public final class JournalClient {
         var stance=StyleClientState.snapshot();
         String stanceName=stance.rows().stream().filter(row->row.id().equals(stance.selected())).map(row->row.name()).findFirst().orElse("Default");
         narrowText(g,mc,stanceName,x,y+RecordGeometry.afterHeader(279),width,MUTED);
-        g.drawString(mc.font,"NUTRITION",x,y+RecordGeometry.afterHeader(291),INK,false);
+        g.drawString(mc.font,"NUTRITION",x,y+RecordGeometry.afterHeader(291),JournalPalette.HEADING,false);
         var nutrition = DietPresentation.groups(mc.player);
         if(nutrition.isEmpty()) narrowText(g,mc,"Diet syncing...",x,y+RecordGeometry.nutritionTop(true),width,MUTED);
         if(nutrition.isPresent()) for(int i=0;i<nutrition.get().size();i++) {
@@ -504,20 +504,20 @@ public final class JournalClient {
             else g.fill(x+2,row+2,x+18,row+18,0xff000000|group.color());
             narrowText(g,mc,group.name().getString(),x+21,row+5,Math.max(1,width-23),INK);
             int barX=x+4, barWidth=width-8;
-            g.fill(barX,row+23,barX+barWidth,row+27,0xff0e1b18);
+            g.fill(barX,row+23,barX+barWidth,row+27,JournalPalette.BACKGROUND);
             g.fill(barX,row+23,barX+Math.round(barWidth*Math.max(0,Math.min(1,group.value()))),row+27,0xff000000|group.color());
             for(float threshold:nutritionThresholds(aspect)) { int marker=barX+Math.round(barWidth*threshold); g.fill(marker,row+21,marker+1,row+29,RULE); }
         }
         divider(g,l,y+modelTop(l)-6);
         renderInjuries(g,mc,l);
         int bodyY=y+healthTop(l); divider(g,l,bodyY-6);
-        g.drawString(mc.font,"HEALTH",x,bodyY+4,INK,false);
+        g.drawString(mc.font,"HEALTH",x,bodyY+4,JournalPalette.HEADING,false);
         var player=mc.player;
         var body=player==null ? Optional.<BodyView>empty() : ClientRevivalState.get(player.getUUID());
         if(body.isEmpty()) narrowText(g,mc,"Body syncing...",x,bodyY+25,width,MUTED);
         else {
             int maims=body.get().regions().stream().mapToInt(BodyView.RegionView::total).sum();
-            narrowText(g,mc,maims+(maims==1?" maim":" maims"),x,bodyY+25,width,maims>0?0xffed957e:INK);
+            narrowText(g,mc,maims+(maims==1?" maim":" maims"),x,bodyY+25,width,maims>0?JournalPalette.WARNING:INK);
         }
         MendUi.progress(g, mc.font, body.orElse(null), x, bodyY+39, width);
     }
@@ -528,7 +528,7 @@ public final class JournalClient {
         // The native center owns the player model; preserve the original health/body column.
         renderInjuries(g, mc, l);
         int healthX = l.secondX();
-        g.drawString(mc.font, "HEALTH", healthX, top + 4, INK, false);
+        g.drawString(mc.font, "HEALTH", healthX, top + 4, JournalPalette.HEADING, false);
         renderBody(g, mc, healthX, top + 25, l.columnWidth());
     }
     private static int nutritionRowHeight(Layout l) {
@@ -574,7 +574,7 @@ public final class JournalClient {
         BodyView body = current.get();
         int maims = body.regions().stream().mapToInt(BodyView.RegionView::total).sum();
         g.drawString(mc.font, maims + (maims == 1 ? " maim" : " maims"), x, y,
-            maims > 0 ? 0xffed957e : INK, false);
+            maims > 0 ? JournalPalette.WARNING : INK, false);
         MendUi.progress(g, mc.font, body, x, y + 14, width);
     }
     private static void renderNutrition(GuiGraphics g, Minecraft mc, Layout l) {
@@ -592,7 +592,7 @@ public final class JournalClient {
             else g.fill(x + 4, y + 3, x + 20, y + 19, fillColor);
             g.drawString(mc.font, group.name(), x + 23, y + (rowHeight - 8) / 2, INK, false);
             int barX = x + 91, barY = y + (rowHeight - 4) / 2, barWidth = width - 99;
-            g.fill(barX, barY, barX + barWidth, barY + 4, 0xffd0bd94);
+            g.fill(barX, barY, barX + barWidth, barY + 4, JournalPalette.BACKGROUND);
             g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, group.value()))), barY + 4, fillColor);
             for (float threshold : nutritionThresholds(aspect)) {
                 int marker = barX + Math.round(barWidth * threshold);

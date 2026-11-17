@@ -15,6 +15,19 @@ class PersistentJournalPanelsTest {
         assertEquals(300,layout.record().width()); assertEquals(300,layout.emi().width());
         assertTrue(layout.record().right()<485); assertTrue(layout.emi().x()>661);
     }
+    @Test void panelsStayPinnedToScreenEdgesAcrossSizesAndOffCentreMenus() {
+        for (int[] bounds : new int[][] {
+                {1147,480,485,661,323}, {1600,600,712,888,383},
+                {1147,480,308,661,323}, {640,360,232,408,263},
+                {432,240,128,304,203}}) {
+            var layout=JournalPanelLayout.fit(bounds[0],bounds[1],bounds[2],bounds[3],bounds[4]);
+            assertTrue(layout.supported());
+            assertEquals(JournalPanelLayout.GAP,layout.record().x());
+            assertEquals(bounds[0]-JournalPanelLayout.GAP,layout.emi().right());
+            assertTrue(layout.record().right()<=bounds[2]-JournalPanelLayout.GAP);
+            assertTrue(layout.emi().x()>=bounds[3]+JournalPanelLayout.GAP);
+        }
+    }
     @Test void narrowNativeInventoryKeepsTwoSeparatePersistentPanels() {
         var layout=JournalPanelLayout.fit(640,360,232,408,263);
         assertTrue(layout.supported()); assertTrue(layout.narrow());

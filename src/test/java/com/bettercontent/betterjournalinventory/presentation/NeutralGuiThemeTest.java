@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NeutralGuiThemeTest {
     @Test void exactPaletteStops(){
-        double[] stops={0,.25,.50,.78,1};int[] colors={0x0e1b18,0x987750,0x263a30,0x182b26,0xf4e6c7};
+        double[] stops={0,.25,.50,.78,1};int[] colors={0x0d1513,0x739dff,0x1d2a24,0x0d1513,0xe9f4eb};
         for(int i=0;i<stops.length;i++)assertEquals(colors[i],NeutralGuiTheme.lookup(stops[i]));
     }
     @Test void alphaIsExactForEveryByteAndGrey(){

@@ -1,5 +1,7 @@
 package com.bettercontent.betterjournalinventory.presentation;
 
+import com.bettercontent.betterjournalinventory.JournalPalette;
+
 /** Explicit 256px native GUI sheets only. No stitched atlas, icon or arbitrary coloured texture rewrite. */
 public final class InventoryBackgroundMasks {
     private InventoryBackgroundMasks() {}
@@ -26,7 +28,7 @@ public final class InventoryBackgroundMasks {
         if (!known(id,width,height) || !background(id,x,y) || (abgr>>>24)==0) return abgr;
         int r=abgr&255,g=(abgr>>>8)&255,b=(abgr>>>16)&255;
         double l=(.2126*r+.7152*g+.0722*b)/255.;
-        int rgb=l>.95?0x987750:l<.12?0x0e1b18:l<.65?0x263a30:0x182b26;
+        int rgb=l>.95?JournalPalette.BORDER:l<.12?JournalPalette.BACKGROUND:l<.65?JournalPalette.SURFACE:JournalPalette.BACKGROUND;
         return (abgr&0xff000000)|((rgb&255)<<16)|(rgb&0xff00)|((rgb>>>16)&255);
     }
 }

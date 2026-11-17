@@ -29,7 +29,8 @@ class OriginalJournalPanelsTest {
         var original=Map.of(
             "renderStats","02d15cff22b47c5ba9b374cd6a49eb0606be246be201c60dfffad4b7c4072d2e",
             "readableBadgeColor","b2f069619daf9d081e215f62209142398feeff27d70b68b0f7d90392cc716c5e",
-            "renderNutrition","a4df15d7ebcb0f9c7202691efad812257c1409cf304a15c11113dbf8bae0d7fd",
+            // Approved palette change: nutrition bar background now uses JournalPalette.BACKGROUND.
+            "renderNutrition","df922fc53f050205aa3616333d316d350ee81ce3f87fa936f3b96a9c17f69a10",
             "nutritionThresholds","8cf2d32635335414c285740b11e3c45ce40ddca7bb3e8268247559f3b96b0565",
             "allocate","937a467f3bf0bb7a56386a4db4f6ba617ccc5e5d8ccb34f75fba74781c3f3117",
             "journalEmiButton","95ce86acad3640dc8dcecd82e43a5af50e8500765760a6341b5ac21eb38e84fe",

@@ -1,9 +1,11 @@
 package com.bettercontent.betterjournalinventory.presentation;
 
+import com.bettercontent.betterjournalinventory.JournalPalette;
+
 /** Pure, deterministic ABGR transform. Alpha and semantic colour survive byte-for-byte. */
 public final class NeutralGuiTheme {
     private static final double[] STOPS={0,.25,.50,.78,1};
-    private static final int[] COLORS={0x0e1b18,0x987750,0x263a30,0x182b26,0xf4e6c7};
+    private static final int[] COLORS={JournalPalette.BACKGROUND,JournalPalette.BORDER,JournalPalette.SURFACE,JournalPalette.BACKGROUND,JournalPalette.TEXT};
     private NeutralGuiTheme(){}
     public static int transform(int abgr){
         int r=abgr&255,g=(abgr>>>8)&255,b=(abgr>>>16)&255;

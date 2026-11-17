@@ -1,6 +1,7 @@
 package com.bettercontent.betterjournalinventory.presentation;
 
 import com.bettercontent.betterjournalinventory.JournalPresentationConfig;
+import com.bettercontent.betterjournalinventory.JournalPalette;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
@@ -24,7 +25,7 @@ public final class ContainerThemeContext {
         for(var slot:c.getMenu().slots)if(x>=c.getGuiLeft()+slot.x && x<c.getGuiLeft()+slot.x+18 && y>=c.getGuiTop()+slot.y && y<c.getGuiTop()+slot.y+18)return color;
         int r=(color>>>16)&255,g=(color>>>8)&255,b=color&255;
         if(Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))>255*.08)return color;
-        return (color&0xff000000)|((r>=96 && r<192)?0xc4b99e:0xf4e6c7);
+        return JournalPalette.withAlpha((r>=96 && r<192)?JournalPalette.MUTED_TEXT:JournalPalette.TEXT, color>>>24);
     }
     public static void tooltipBegin(){State s=CURRENT.get();if(s!=null)s.tooltips++;}
     public static void tooltipEnd(){State s=CURRENT.get();if(s!=null)s.tooltips=Math.max(0,s.tooltips-1);}
