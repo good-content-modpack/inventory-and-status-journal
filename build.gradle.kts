@@ -43,6 +43,7 @@ dependencies {
     compileOnly(files(
         ownedJar("better-rpg-progression","better-rpg-progression-1.0.1.jar"),
         ownedJar("better-survival-physiology","better-survival-physiology-0.1.1.jar"),
+        ownedJar("better-survival-hud","better-survival-hud-1.0.0.jar"),
         ownedJar("better-deaths-door","better-deaths-door-1.0.0.jar"),
         ownedJar("better-compat-fixes","better-compat-fixes-0.1.9.jar"),
         ownedJar("better-gameplay-notices","better-gameplay-notices-1.0.1.jar")))
