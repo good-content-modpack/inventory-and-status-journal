@@ -18,15 +18,13 @@ class JournalStatusPresentationTest {
         assertEquals(9.75, p.seconds());
         assertEquals(1, JournalInjuryPenalties.supplied(0, .8, .8, 0, 0, 0).movement());
     }
-    @Test void narrowHealthAndActionsFollowWrappedInjuriesWhileWideHealthStaysBesideThem() {
-        for (int height : new int[]{40, 120, 1000}) {
-            assertEquals(300, RecordGeometry.healthTop(300, false, height));
-            assertEquals(320 + height, RecordGeometry.healthTop(300, true, height));
-            for (boolean narrow : new boolean[]{false, true}) {
-                int content = RecordGeometry.injuryContentHeight(300, narrow, height);
-                assertTrue(content > RecordGeometry.healthTop(300, narrow, height) + 63 + 18);
-                assertTrue(content >= 300 + height + 16);
-            }
+    @Test void injurySummaryAndMendFitAt1080pWithoutPushingMetersOffScreen() {
+        for (boolean narrow : new boolean[]{false, true}) {
+            var r = new RecordGeometry(narrow,5,true);
+            assertTrue(r.mendTop() > r.bodyTop()+13+9);
+            assertTrue(r.nutritionHeading() > r.mendTop()+18);
+            assertTrue(r.contentHeight(5) > r.nutritionTop()+5*r.rowHeight());
+            assertTrue(r.contentHeight(5) <= (narrow ? 344 : 524));
         }
     }
     @Test void rowsCompactOverflowAndUnsupportedGeometryNeverMoveNativeSlots() {
@@ -58,9 +56,10 @@ class JournalStatusPresentationTest {
         assertFalse(injuries.contains("Region.RIGHT_ARM).reduction()"));
         assertTrue(injuries.contains("if (epicFight)"));
         String client = source("JournalClient");
-        assertTrue(client.contains("mc.font.split(line, Math.max(1, l.columnWidth()))"));
-        assertTrue(client.contains("RecordGeometry.injuryContentHeight"));
-        assertTrue(client.contains("l.y()+healthTop(l)+63"));
+        for (String detail : new String[]{"JournalInjuries", "MendUi.entries", "body.regions()", "view.detail()", "MendUi.progress("})
+            assertFalse(client.contains(detail), detail + " must not disclose maim details in the journal");
+        assertTrue(client.contains("geometry(l).contentHeight(nutritionCount(mc))"));
+        assertTrue(client.contains("l.y()+record.mendTop()"));
         assertFalse(client.contains("MendUi.renderList")); // preserve outer Record clip
     }
     @Test void nativeEffectsKeepVisibilityOrderingFormattingAndExtensionHooks() throws Exception {

@@ -36,22 +36,25 @@ class RecordExperienceTest {
         assertEquals(0, RecordGeometry.xpFill(100, -1));
     }
     @Test void referenceWideBudgetReservesTheXpHeaderAndKeepsMendVisible() {
-        int panelHeight = 464;
-        int rows = RecordGeometry.nutritionRowHeight(panelHeight, 8);
-        assertEquals(14, rows);
-        assertTrue(RecordGeometry.modelTop(false, 8, rows) + 63 + 18 < panelHeight - 3);
-        assertEquals(20, RecordGeometry.nutritionRowHeight(600, 8));
+        var wide = new RecordGeometry(false, 8, true);
+        assertEquals(20, wide.rowHeight());
+        assertTrue(wide.mendTop() + 18 < 464 - 3);
+        for (boolean narrow : new boolean[]{false,true}) {
+            var healthy = new RecordGeometry(narrow,5,false);
+            assertTrue(healthy.contentHeight(5) <= (narrow ? 344 : 524), "1080p shows all five meters without scrolling");
+        }
     }
-    @Test void bothLayoutsDeriveScrollBodyAndNutritionFromTheSameShift() {
+    @Test void bothLayoutsFlowFromActualAttributesThroughHealthAndNutrition() {
         for (boolean narrow : new boolean[]{false, true}) {
-            int nutrition = RecordGeometry.nutritionTop(narrow);
-            int rowHeight = narrow ? 34 : 20;
-            int model = RecordGeometry.modelTop(narrow, 8, rowHeight);
-            assertEquals(nutrition + 8 * rowHeight + 8, model);
-            assertEquals(model + 102, RecordGeometry.contentHeight(narrow, 8, rowHeight));
-            assertTrue(RecordGeometry.afterHeader(narrow ? 256 : 141) + 18 < nutrition);
-            assertTrue(RecordGeometry.PEAK_TOP + 10 < RecordGeometry.afterHeader(63));
-            assertTrue(model + 63 + 18 < RecordGeometry.contentHeight(narrow, 8, rowHeight));
+            for (int defs = 0; defs <= 8; defs++) {
+                var r = new RecordGeometry(narrow,defs,true);
+                assertEquals(r.nutritionTop() + 8*r.rowHeight() + 8,r.contentHeight(8));
+                assertTrue(RecordGeometry.PEAK_TOP + 10 < r.statY(0));
+                assertTrue(r.statY(Math.max(0,defs-1)) + 12 < r.stanceTop());
+                assertTrue(r.stanceTop() + 18 < r.bodyTop());
+                assertTrue(r.mendTop() + 18 < r.nutritionHeading());
+                assertTrue(r.nutritionHeading() + 10 < r.nutritionTop());
+            }
         }
     }
     @Test void bothDrawPathsReadNativePlayerWithoutPacketsOrBackpackOwnership() throws Exception {
@@ -61,14 +64,15 @@ class RecordExperienceTest {
         assertTrue(xp.contains("player.experienceProgress"));
         assertFalse(xp.contains("sendToServer"));
         assertFalse(xp.contains("ClientCache"));
-        assertEquals(2, source.split("renderExperience\\(g, mc, l\\);", -1).length - 1);
+        assertEquals(1, source.split("renderExperience\\(g, mc, l\\);", -1).length - 1);
         assertTrue(source.contains("\"Attribute points\""));
         assertTrue(source.contains("\"Life peak\""));
         assertFalse(source.contains(" / Pk "));
         assertTrue(source.contains("s instanceof InventoryScreen"));
         assertTrue(source.contains("top.theillusivec4.curios.client.gui.CuriosScreen"));
         assertFalse(source.contains("BackpackScreen"));
-        assertTrue(source.contains("RecordGeometry.nutritionTop(l.narrow())"));
-        assertTrue(source.contains("by=l.y()+RecordGeometry.afterHeader(62)"));
+        assertTrue(source.contains("record.nutritionTop() + index * rowHeight - recordScroll"));
+        assertTrue(source.contains("by=l.y()+record.statY(i)"));
+        assertTrue(source.contains("y = l.y() + record.statY(i)"));
     }
 }
