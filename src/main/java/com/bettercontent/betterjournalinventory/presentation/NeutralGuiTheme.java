@@ -10,6 +10,7 @@ public final class NeutralGuiTheme {
     public static int transform(int abgr){
         int r=abgr&255,g=(abgr>>>8)&255,b=(abgr>>>16)&255;
         if((abgr>>>24)==0 || Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b))>255*.08)return abgr;
+        if (JournalPalette.isChromeRgb((r << 16) | (g << 8) | b)) return abgr;
         double l=(.2126*r+.7152*g+.0722*b)/255.;
         int rgb=lookup(l);
         return (abgr&0xff000000)|((rgb&255)<<16)|(rgb&0xff00)|((rgb>>>16)&255);

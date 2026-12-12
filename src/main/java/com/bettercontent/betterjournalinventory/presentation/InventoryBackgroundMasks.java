@@ -27,6 +27,7 @@ public final class InventoryBackgroundMasks {
     public static int transform(String id,int width,int height,int x,int y,int abgr) {
         if (!known(id,width,height) || !background(id,x,y) || (abgr>>>24)==0) return abgr;
         int r=abgr&255,g=(abgr>>>8)&255,b=(abgr>>>16)&255;
+        if (JournalPalette.isChromeRgb((r << 16) | (g << 8) | b)) return abgr;
         double l=(.2126*r+.7152*g+.0722*b)/255.;
         int rgb=l>.95?JournalPalette.BORDER:l<.12?JournalPalette.BACKGROUND:l<.65?JournalPalette.SURFACE:JournalPalette.BACKGROUND;
         return (abgr&0xff000000)|((rgb&255)<<16)|(rgb&0xff00)|((rgb>>>16)&255);

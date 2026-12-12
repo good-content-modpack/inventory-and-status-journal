@@ -48,6 +48,7 @@ dependencies {
         ownedJar("better-compat-fixes","better-compat-fixes-0.1.9.jar"),
         ownedJar("better-gameplay-notices","better-gameplay-notices-1.0.1.jar")))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
+    testRuntimeOnly(files(ownedJar("better-gameplay-notices", "better-gameplay-notices-1.0.1.jar")))
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.ow2.asm:asm-tree:9.7.1")

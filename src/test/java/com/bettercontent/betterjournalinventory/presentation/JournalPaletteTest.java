@@ -15,6 +15,14 @@ class JournalPaletteTest {
         assertEquals(JournalPalette.ORCHID,JournalPalette.HEADING);
         assertEquals(JournalPalette.ULTRAVIOLET,JournalPalette.SELECTION);
     }
+    @Test void bakedButtonAndSlotColorsSurviveBothTextureTransforms() {
+        for (int rgb : new int[]{JournalPalette.BACKGROUND, JournalPalette.SURFACE, JournalPalette.BORDER,
+                JournalPalette.TEXT, JournalPalette.SELECTION, JournalPalette.HOVER_SURFACE, JournalPalette.SELECTED_SURFACE}) {
+            int abgr = 0x80000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >>> 16) & 255);
+            assertEquals(abgr, InventoryBackgroundMasks.transform("minecraft:textures/gui/widgets.png", 256, 256, 5, 66, abgr));
+            assertEquals(abgr, NeutralGuiTheme.transform(abgr));
+        }
+    }
     @Test void maskedNativeBackgroundsUseSharedPaletteAndPreserveAlpha() {
         String id="minecraft:textures/gui/container/inventory.png";
         int[] greys={0,100,200,255};
