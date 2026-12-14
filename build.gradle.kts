@@ -31,15 +31,15 @@ fun ownedJar(repository: String, artifact: String): java.io.File {
 }
 dependencies {
     minecraft("net.minecraftforge:forge:1.20.1-47.4.22")
-    add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-backpacks-422301:7916619"))
-    add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-core-618298:7916595"))
+    add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-backpacks-422301:10219307"))
+    add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-core-618298:10158083"))
     compileOnly(fg.deobf("curse.maven:curios-api-309927:6418456"))
     add(curiosNative.name, "curse.maven:curios-api-309927:6418456")
     compileOnly(fg.deobf("curse.maven:diet-443570:4813904"))
     compileOnly(fg.deobf("curse.maven:emi-580555:8081375"))
     add(emiNative.name, "curse.maven:emi-580555:8081375")
     compileOnly(fg.deobf("curse.maven:polymorph-388800:6450982"))
-    compileOnly(fg.deobf("curse.maven:fancymenu-367706:9002946"))
+    compileOnly(fg.deobf("curse.maven:fancymenu-367706:10203511"))
     compileOnly(files(
         ownedJar("better-rpg-progression","better-rpg-progression-1.0.1.jar"),
         ownedJar("better-survival-physiology","better-survival-physiology-0.1.1.jar"),
