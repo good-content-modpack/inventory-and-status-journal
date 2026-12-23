@@ -4,7 +4,7 @@ license="MIT"
 [[mods]]
 modId="better_journal_inventory"
 version="0.1.0"
-displayName="Better Journal Inventory"
+displayName="Inventory & Status Journal"
 description='''Journal panels over native vanilla/Curios personal inventory, with native crafting and separate native backpack screens. Includes dark UI styling; no custom storage backend or transfer protocol.'''
 [[mixins]]
 config="better_journal_inventory.mixins.json"
