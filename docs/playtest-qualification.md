@@ -1,4 +1,4 @@
-# Better Journal Inventory — playtest qualification inventory
+# Inventory & Status Journal — playtest qualification inventory
 
 **Status: source inspection only, not an executed qualification or a claim about build-69 contents.** The friends' shared Lineage world has not begun. The candidate build-69 is an inventory reference, not approval to run this repository's tests or ship these sources. Verify the candidate's actual staged JAR and hashes separately before attributing source behavior to it. No tests, builds, native review, pack runtime, or deployment were run while authoring this document.
 
