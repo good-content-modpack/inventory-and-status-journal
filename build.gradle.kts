@@ -7,10 +7,10 @@ plugins {
     id("net.minecraftforge.gradle") version "6.0.54"
     id("org.spongepowered.mixin") version "0.7.38"
 }
-mixin { add(sourceSets.main.get(), "better_journal_inventory.refmap.json"); config("better_journal_inventory.mixins.json") }
-group = "com.bettercontent"
+mixin { add(sourceSets.main.get(), "status_journal.refmap.json"); config("status_journal.mixins.json") }
+group = "com.goodcontent"
 version = "0.1.0"
-base { archivesName.set("better-journal-inventory") }
+base { archivesName.set("inventory-and-status-journal") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
 // Isolated stock-Forge production-JAR review support; never included in the main JAR.
 val journalReview by sourceSets.creating {
@@ -41,14 +41,14 @@ dependencies {
     compileOnly(fg.deobf("curse.maven:polymorph-388800:6450982"))
     compileOnly(fg.deobf("curse.maven:fancymenu-367706:10203511"))
     compileOnly(files(
-        ownedJar("better-rpg-progression","better-rpg-progression-1.0.1.jar"),
-        ownedJar("better-survival-physiology","better-survival-physiology-0.1.1.jar"),
-        ownedJar("better-survival-hud","better-survival-hud-1.0.0.jar"),
-        ownedJar("better-deaths-door","better-deaths-door-1.0.0.jar"),
-        ownedJar("better-compat-fixes","better-compat-fixes-0.1.9.jar"),
-        ownedJar("better-gameplay-notices","better-gameplay-notices-1.0.1.jar")))
+        ownedJar("per-life-rpg-stats","per-life-rpg-stats-1.0.1.jar"),
+        ownedJar("diet-nutrition-and-metabolism","diet-nutrition-and-metabolism-0.1.1.jar"),
+        ownedJar("auto-fading-survival-hud","auto-fading-survival-hud-1.0.0.jar"),
+        ownedJar("deaths-door-injuries-and-treatment","deaths-door-injuries-and-treatment-1.0.0.jar"),
+        ownedJar("cross-mod-fixes-and-tweaks","cross-mod-fixes-and-tweaks-0.1.9.jar"),
+        ownedJar("hud-notification-library","hud-notification-library-1.0.1.jar")))
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
-    testRuntimeOnly(files(ownedJar("better-gameplay-notices", "better-gameplay-notices-1.0.1.jar")))
+    testRuntimeOnly(files(ownedJar("hud-notification-library", "hud-notification-library-1.0.1.jar")))
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.ow2.asm:asm-tree:9.7.1")
@@ -64,7 +64,7 @@ tasks.named<JavaCompile>("compileJava") {
 tasks.named<Jar>("jar") {
     dependsOn(tasks.named("compileJava"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(generatedRefmap) { rename { "better_journal_inventory.refmap.json" } }
+    from(generatedRefmap) { rename { "status_journal.refmap.json" } }
     finalizedBy("reobfJar")
 }
 val verifyNativeBoundary by tasks.registering {
@@ -137,23 +137,23 @@ val verifyRuntimeRefmap by tasks.registering {
             "JournalDirtBackgroundMixin" to mapOf("renderDirtBackground" to "m_280039_",
                 "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "m_280246_")
         )
-        val namespace = "com.bettercontent.betterjournalinventory.mixin"
+        val namespace = "com.goodcontent.statusjournal.mixin"
         ZipFile(runtimeJar.get().asFile).use { zip ->
             fun json(name: String): Map<*, *> {
                 val entry = zip.getEntry(name) ?: throw GradleException("Runtime JAR is missing $name")
                 return zip.getInputStream(entry).reader().use { JsonSlurper().parse(it) } as Map<*, *>
             }
-            val config = json("better_journal_inventory.mixins.json")
+            val config = json("status_journal.mixins.json")
             check(config["required"] == true && config["package"] == namespace
-                    && config["refmap"] == "better_journal_inventory.refmap.json") { "Invalid runtime mixin/refmap metadata" }
+                    && config["refmap"] == "status_journal.refmap.json") { "Invalid runtime mixin/refmap metadata" }
             val registered = listOf("mixins", "client", "server").flatMap { (config[it] as? List<*>) ?: emptyList<Any>() }
             check(registered.size == registered.toSet().size && registered.toSet() == expected.keys) {
                 "Registered mixins must all be covered by the runtime refmap contract: $registered"
             }
             val manifest = zip.getEntry("META-INF/MANIFEST.MF") ?: throw GradleException("Runtime manifest is missing")
             val configs = zip.getInputStream(manifest).use { JarManifest(it) }.mainAttributes.getValue("MixinConfigs")
-            check(configs?.split(',')?.map(String::trim)?.contains("better_journal_inventory.mixins.json") == true)
-            val refmap = json("better_journal_inventory.refmap.json")
+            check(configs?.split(',')?.map(String::trim)?.contains("status_journal.mixins.json") == true)
+            val refmap = json("status_journal.refmap.json")
             val data = refmap["data"] as? Map<*, *> ?: throw GradleException("Runtime refmap has no environments")
             val prefix = namespace.replace('.', '/') + "/"
             check(refmap["mappings"] == data["searge"]) { "Default and production searge mappings must agree" }
@@ -179,7 +179,7 @@ val verifyRuntimeRefmap by tasks.registering {
     }
 }
 val stageRuntimeJar by tasks.registering(Copy::class){
-    dependsOn(verifyRuntimeRefmap);from(layout.buildDirectory.file("reobfJar/output.jar"));into(layout.buildDirectory.dir("libs"));rename{"better-journal-inventory-0.1.0.jar"}
+    dependsOn(verifyRuntimeRefmap);from(layout.buildDirectory.file("reobfJar/output.jar"));into(layout.buildDirectory.dir("libs"));rename{"inventory-and-status-journal-0.1.0.jar"}
 }
 tasks.named<Test>("test") {
     useJUnitPlatform(); dependsOn(tasks.named("reobfJar"))

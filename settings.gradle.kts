@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "better-journal-inventory"
+rootProject.name = "inventory-and-status-journal"
