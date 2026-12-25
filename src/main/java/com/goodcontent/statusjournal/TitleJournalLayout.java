@@ -35,41 +35,35 @@ public final class TitleJournalLayout {
         if (cover instanceof ImageMenuBackground image) {
             var texture = image.textureSupplier.get();
             String path = frame.wide() ? "[source:local]/config/fancymenu/assets/journal-title-wide.png"
-                                       : "[source:local]/config/fancymenu/assets/journal-title.png";
+                    : frame.narrow() ? "[source:local]/config/fancymenu/assets/journal-title-narrow.png"
+                    : "[source:local]/config/fancymenu/assets/journal-title.png";
             if (!path.equals(texture.getSourceWithPrefix())) texture.setSource(path);
         }
-        double scale = frame.scale();
-        double originX = frame.originX();
-        double originY = frame.originY();
-        int iconY = frame.iconY();
         for (var element : layer.vanillaWidgetElements) {
             switch (element.getInstanceIdentifier()) {
-                case "mc_titlescreen_singleplayer_button" -> place(element, originX, originY, scale, 800, 380, 520, 48);
-                case "mc_titlescreen_multiplayer_button" -> place(element, originX, originY, scale, 800, 450, 520, 48);
-                case "mc_titlescreen_options_button" -> place(element, originX, originY, scale, 800, 520, 520, 48);
-                case "forge_titlescreen_mods_button" -> place(element, originX, originY, scale, 800, 590, 520, 48);
-                case "mc_titlescreen_quit_button" -> place(element, originX, originY, scale, 800, 660, 520, 48);
-                case "mc_titlescreen_language_button" -> placeIcon(element, originX, originY, scale, 770, iconY);
-                case "mc_titlescreen_accessibility_button" -> placeIcon(element, originX, originY, scale, 1290, iconY);
+                case "mc_titlescreen_singleplayer_button" -> place(element, frame, 0);
+                case "mc_titlescreen_multiplayer_button" -> place(element, frame, 1);
+                case "mc_titlescreen_options_button" -> place(element, frame, 2);
+                case "titlescreen_mods_button" -> place(element, frame, 3);
+                case "mc_titlescreen_quit_button" -> place(element, frame, 4);
+                case "mc_titlescreen_language_button" -> placeIcon(element, frame.left(), frame.iconTop());
+                case "mc_titlescreen_accessibility_button" ->
+                        placeIcon(element, frame.left() + frame.buttonWidth() - 20, frame.iconTop());
                 default -> { }
             }
         }
     }
 
-    private static void place(VanillaWidgetElement element, double originX, double originY, double scale,
-                              int imageX, int imageY, int imageWidth, int imageHeight) {
-        int scaledHeight = (int) Math.round(imageHeight * scale);
-        int buttonHeight = Math.max(20, Math.min(32, scaledHeight));
-        element.posOffsetX = (int) Math.round(originX + imageX * scale);
-        element.posOffsetY = (int) Math.round(originY + imageY * scale + (scaledHeight - buttonHeight) / 2.0);
-        element.baseWidth = Math.max(20, (int) Math.round(imageWidth * scale));
-        element.baseHeight = buttonHeight;
+    private static void place(VanillaWidgetElement element, TitleCoverFrame frame, int row) {
+        element.posOffsetX = frame.left();
+        element.posOffsetY = frame.rowTop(row);
+        element.baseWidth = frame.buttonWidth();
+        element.baseHeight = frame.buttonHeight();
     }
 
-    private static void placeIcon(VanillaWidgetElement element, double originX, double originY,
-                                  double scale, int imageX, int imageY) {
-        element.posOffsetX = (int) Math.round(originX + (imageX + 20) * scale - 10);
-        element.posOffsetY = (int) Math.round(originY + (imageY + 20) * scale - 10);
+    private static void placeIcon(VanillaWidgetElement element, int x, int y) {
+        element.posOffsetX = x;
+        element.posOffsetY = y;
         element.baseWidth = 20;
         element.baseHeight = 20;
     }

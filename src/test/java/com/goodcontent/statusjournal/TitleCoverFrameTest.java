@@ -14,6 +14,23 @@ class TitleCoverFrameTest {
         assertFalse(TitleCoverFrame.at(1720, 720, false).wide()); // old pack layout
     }
 
+    @Test void compactAndResizedMenusKeepButtonsIconsAndFooterSeparate() {
+        for (int h : new int[]{240, 360, 480, 540}) {
+            for (int w = Math.max(320, h * 5 / 4); w <= h * 32 / 9; w++) {
+                var frame = TitleCoverFrame.at(w, h, true);
+                assertTrue(frame.left() >= w / 2);
+                assertTrue(frame.left() + frame.buttonWidth() <= w);
+                assertTrue(frame.buttonHeight() >= 16);
+                for (int row = 1; row <= 4; row++) {
+                    assertTrue(frame.rowTop(row - 1) + frame.buttonHeight() + 2 <= frame.rowTop(row));
+                }
+                assertTrue(frame.rowTop(4) + frame.buttonHeight() + 2 <= frame.iconTop());
+                assertTrue(frame.iconTop() + 20 <= h - 15);
+            }
+        }
+        assertTrue(TitleCoverFrame.at(427, 342, true).narrow());
+    }
+
     @Test void ultrawideUsesFullHeightAndKeepsControlsOnRightPage() {
         for (int pixels : new int[]{2880, 3440, 5120}) for (int guiScale : new int[]{2, 3}) {
             int w = (pixels + guiScale - 1) / guiScale, h = 1440 / guiScale;
