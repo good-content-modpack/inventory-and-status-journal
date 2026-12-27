@@ -19,8 +19,10 @@ public final class ContainerThemeContext {
     public static boolean active(){State s=CURRENT.get();return s!=null && s.tooltips==0;}
     public static int labelColor(int color,float x,float y){
         State s=CURRENT.get();if(s==null||s.tooltips>0)return color;
-        var c=s.screen;if(!mandatory() && (x<c.getGuiLeft()||x>=c.getGuiLeft()+c.getXSize()||y<c.getGuiTop()||y>=c.getGuiTop()+c.getYSize()))return color;
-        if(!mandatory())for(var child:c.children())if(child instanceof net.minecraft.client.gui.components.AbstractWidget w && w.visible && x>=w.getX() && x<w.getX()+w.getWidth() && y>=w.getY() && y<w.getY()+w.getHeight())return color;
+        var c=s.screen;
+        if(x<c.getGuiLeft()||x>=c.getGuiLeft()+c.getXSize()||y<c.getGuiTop()||y>=c.getGuiTop()+c.getYSize())return color;
+        // Mandatory GUI chrome does not give this render scope ownership of widget labels.
+        for(var child:c.children())if(child instanceof net.minecraft.client.gui.components.AbstractWidget w && w.visible && x>=w.getX() && x<w.getX()+w.getWidth() && y>=w.getY() && y<w.getY()+w.getHeight())return color;
         // Counts/overlays in actual native item cells keep their native rendering colours.
         for(var slot:c.getMenu().slots)if(x>=c.getGuiLeft()+slot.x && x<c.getGuiLeft()+slot.x+18 && y>=c.getGuiTop()+slot.y && y<c.getGuiTop()+slot.y+18)return color;
         int r=(color>>>16)&255,g=(color>>>8)&255,b=color&255;

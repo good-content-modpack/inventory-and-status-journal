@@ -57,6 +57,7 @@ public final class JournalClient {
     private static final ResourceLocation ASPECT_BADGES=new ResourceLocation("nutrition_and_metabolism","textures/gui/aspect_badges.png");
     private static int recordScroll;
     private static java.util.UUID recordSubject;
+    private static final JournalScreenSession SESSION = new JournalScreenSession();
     private static final ThreadLocal<PresentationFrame> FRAME = new ThreadLocal<>();
     private static Screen warnedScreen;
     private static String warnedSize;
@@ -111,6 +112,7 @@ public final class JournalClient {
         int contentX(){return x+12;}
         int innerWidth(){return width-24;}
         boolean narrow(){return width < 260;}
+        JournalPanelLayout.Box viewport(){return JournalPanelLayout.recordViewport(new JournalPanelLayout.Box(x,y,width,height));}
     }
     private JournalClient(){}
     public static boolean owned(Screen s){return s instanceof AbstractContainerScreen<?>
@@ -144,12 +146,16 @@ public final class JournalClient {
     public static void init(ScreenEvent.Init.Post event){
         ClientRevivalInput.setJournalPanelHost(JournalClient::managesBodyPanel);
         com.goodcontent.perliferpgstats.client.ui.InventoryStatsOverlay.setJournalPanelHost(JournalClient::managesBodyPanel);
-        if(!owned(event.getScreen()))return;
+        var mc = Minecraft.getInstance();
+        var screen = event.getScreen();
+        if (screen != mc.screen) return;
+        if (!owned(screen)) { observeSession(mc); return; }
+        var player = mc.player;
+        if (!SESSION.enter(screen, player)) return;
         recordScroll=0;
         recordSubject=null;
         JournalEffects.clear();
         MendUi.clear();
-        var player = Minecraft.getInstance().player;
         if (player != null) MendUi.observe(ClientRevivalState.get(player.getUUID()).orElse(null));
         ClientRevivalInput.openOwnBody();
     }
@@ -175,7 +181,8 @@ public final class JournalClient {
         var subject = mc.player == null ? null : mc.player.getUUID();
         if (!java.util.Objects.equals(recordSubject, subject)) { recordScroll = 0; recordSubject = subject; }
         panel(g,l.x(),l.y(),l.width(),l.height());
-        g.enableScissor(l.x()+3,l.y()+3,l.x()+l.width()-3,l.y()+l.height()-3);
+        var viewport = l.viewport();
+        g.enableScissor(viewport.x(),viewport.y(),viewport.right(),viewport.y()+viewport.height());
         recordScroll = Math.min(recordScroll, Math.max(0, recordContentHeight(mc,l)-l.height()));
         g.pose().pushPose();
         try {
@@ -195,7 +202,7 @@ public final class JournalClient {
         if(showRecord(event.getScreen())) {
             var layout=Layout.forScreen(event.getScreen());
             renderNutritionTooltip(event.getGuiGraphics(),Minecraft.getInstance(),layout,event.getMouseX(),event.getMouseY());
-            if (panelBounds(event.getScreen()).contains(event.getMouseX(), event.getMouseY()))
+            if (layout.viewport().contains(event.getMouseX(), event.getMouseY()))
                 for (Action action : actions(layout))
                     if (!action.explanation().isBlank() && action.contains(event.getMouseX(), event.getMouseY() + recordScroll))
                         event.getGuiGraphics().renderTooltip(Minecraft.getInstance().font,
@@ -257,11 +264,21 @@ public final class JournalClient {
     }
     @SubscribeEvent public static void closing(ScreenEvent.Closing event){
         if(warnedScreen==event.getScreen()){warnedScreen=null;warnedSize=null;}
-        if(!owned(event.getScreen()))return;
+        var player=Minecraft.getInstance().player;
+        boolean sameContext = SESSION.matches(event.getScreen(), player);
+        if (!SESSION.end(event.getScreen())) return;
         JournalEffects.clear();
         MendUi.clear();
-        var player=Minecraft.getInstance().player;
-        if(player!=null)com.goodcontent.deathsdoor.network.RevivalNetwork.CHANNEL.sendToServer(new com.goodcontent.deathsdoor.network.BodyActionPacket(player.getUUID(),com.goodcontent.deathsdoor.network.BodyActionPacket.CLOSE));
+        if(sameContext && player!=null)com.goodcontent.deathsdoor.network.RevivalNetwork.CHANNEL.sendToServer(new com.goodcontent.deathsdoor.network.BodyActionPacket(player.getUUID(),com.goodcontent.deathsdoor.network.BodyActionPacket.CLOSE));
+    }
+    @SubscribeEvent public static void observeJournalSession(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        observeSession(Minecraft.getInstance());
+    }
+    private static void observeSession(Minecraft mc) {
+        if (!SESSION.observe(mc.screen, mc.player)) return;
+        JournalEffects.clear();
+        MendUi.clear();
     }
     private record Action(String label,int x,int y,int width,int height,Runnable run,
                           boolean enabled,String explanation){
@@ -373,7 +390,9 @@ public final class JournalClient {
         if(!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()))return;
         e.setCanceled(true); // Panel whitespace must not become a native outside-click/drop.
         if(e.getButton()!=0)return;
-        Layout l=Layout.forScreen(e.getScreen());double y=e.getMouseY()+recordScroll;
+        Layout l=Layout.forScreen(e.getScreen());
+        if(!l.viewport().contains(e.getMouseX(),e.getMouseY()))return;
+        double y=e.getMouseY()+recordScroll;
         var defs=ClientCache.INSTANCE.getDefs();
         var record = geometry(l);
         for(int i=0;i<Math.min(8,defs.size());i++) {

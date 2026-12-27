@@ -124,8 +124,16 @@ class PersistentJournalPanelsTest {
     @Test void themeCacheSeparatesMandatoryAndOptionalAndRetainsReloadBudget() throws Exception {
         String cache=source("presentation/GuiTextureThemeCache.java");
         assertTrue(cache.contains("record Key(ResourceLocation original, boolean mandatory)"));
-        assertTrue(cache.contains("64L*1024*1024"));assertTrue(cache.contains("CACHE.clear();SKIP.clear();bytes=0;generation++"));
-        assertTrue(cache.contains("InventoryBackgroundMasks.transform"));assertTrue(cache.contains("retaining native texture"));
+        assertTrue(cache.contains("CACHE.clear();SKIP.clear();BUDGET.reset();generation++"));
+        int selectMask = cache.indexOf("InventoryBackgroundMasks.find");
+        int rejectUnknown = cache.indexOf("if(key.mandatory() && mask==null)");
+        int lookup = cache.indexOf("getResourceManager().getResource(");
+        int decode = cache.indexOf("NativeImage.read");
+        int budget = cache.indexOf("if(!BUDGET.fits");
+        int transform = cache.indexOf("mask.transform");
+        assertTrue(selectMask >= 0 && rejectUnknown > selectMask && lookup > rejectUnknown);
+        assertTrue(budget > lookup && decode > budget && transform > decode);
+        assertTrue(cache.contains("retaining native texture"));
         assertTrue(source("EmiJournalBounds.java").contains("!JournalClient.showEmi(screen)"));
     }
 }

@@ -11,6 +11,8 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import top.theillusivec4.curios.client.gui.CuriosScreen;
 
+import java.lang.reflect.InvocationTargetException;
+
 @Mod.EventBusSubscriber(modid = JournalUi.ID, value = Dist.CLIENT)
 public final class BetterPartyJournalClient {
     private static boolean incompatible;
@@ -36,9 +38,15 @@ public final class BetterPartyJournalClient {
             var ctor = Class.forName(pkg + "PartyInventoryButton").getDeclaredConstructor(InventoryScreen.class);
             ctor.setAccessible(true);
             event.addListener((GuiEventListener) ctor.newInstance(anchor));
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+        } catch (InvocationTargetException invocation) {
+            var cause = invocation.getCause();
+            if (cause instanceof LinkageError) incompatible = true;
+            LogUtils.getLogger().warn("Better Party's inventory button failed during screen setup", cause);
+        } catch (ReflectiveOperationException | LinkageError | SecurityException | ClassCastException unavailable) {
             incompatible = true;
-            LogUtils.getLogger().warn("Could not attach Better Party's inventory button to Curios", ex);
+            LogUtils.getLogger().warn("Could not attach Better Party's inventory button to Curios", unavailable);
+        } catch (RuntimeException failure) {
+            LogUtils.getLogger().warn("Better Party's inventory button failed during screen setup; will retry on next opening", failure);
         }
     }
 }

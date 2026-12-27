@@ -43,6 +43,21 @@ class JournalStatusPresentationTest {
         assertEquals(JournalEffectLayout.Mode.EMPTY, JournalEffectLayout.fit(800, 300, 476, 200, 0).mode());
         assertEquals(JournalEffectLayout.Mode.ROWS, JournalEffectLayout.fit(800, 300, 476, 64, 1).mode());
     }
+    @Test void effectDiagnosticCannotConsumePixelsWhenWidgetsLeaveNoSafeStrip() {
+        for (int widgetTop : new int[]{20, 0, -80, Integer.MIN_VALUE}) {
+            var hidden = JournalEffectLayout.fit(800, 300, 476, widgetTop, 5);
+            assertEquals(JournalEffectLayout.Mode.UNSUPPORTED, hidden.mode());
+            assertEquals(0, hidden.box().height());
+            assertFalse(hidden.box().contains(310, 8));
+            assertFalse(hidden.box().contains(310, 25));
+        }
+        var visible = JournalEffectLayout.fit(800, 300, 310, 30, 5);
+        assertEquals(JournalEffectLayout.Mode.UNSUPPORTED, visible.mode());
+        assertTrue(visible.box().contains(303, 9));
+        assertTrue(visible.box().y() + visible.box().height() <= 30 - JournalEffectLayout.GAP);
+        assertFalse(visible.box().contains(303, 30));
+        assertEquals(0, JournalEffectLayout.fit(800, 300, 299, 200, 5).box().height());
+    }
     @Test void activeEntriesAndSummaryUseOwnerDataWithoutHistoryOrInventedPerTypePenalties() throws Exception {
         String injuries = source("JournalInjuries");
         assertTrue(injuries.contains("MendUi.entries(body)"));

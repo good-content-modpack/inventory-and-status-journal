@@ -10,5 +10,6 @@
   "journal.status_journal.geometry_penalty": "Epic Fight attack geometry: −%s",
   "journal.status_journal.death_probability": "Death’s Door fatality chance: %s",
   "journal.status_journal.treatment_seconds": "Treatment per maim: %ss",
-  "journal.status_journal.effects_no_room": "Effects need more GUI space (hover)"
+  "journal.status_journal.effects_no_room": "Effects need more GUI space (hover)",
+  "message.status_journal.native_inventory_pending": "Waiting for the server inventory response…"
 }

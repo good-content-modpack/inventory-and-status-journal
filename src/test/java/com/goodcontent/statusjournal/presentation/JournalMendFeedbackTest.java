@@ -34,8 +34,12 @@ class JournalMendFeedbackTest {
         String source = client();
         int init = source.indexOf("public static void init(");
         int close = source.indexOf("public static void closing(");
-        assertTrue(source.substring(init, source.indexOf("private static void warnFit", init)).contains("MendUi.clear()"));
-        assertTrue(source.substring(close, source.indexOf("private record Action", close)).contains("MendUi.clear()"));
+        String opening = source.substring(init, source.indexOf("private static void warnFit", init));
+        int newSession = opening.indexOf("if (!SESSION.enter(screen, player)) return;");
+        assertTrue(newSession >= 0 && opening.indexOf("recordScroll=0") > newSession && opening.indexOf("MendUi.clear()") > newSession);
+        String closing = source.substring(close, source.indexOf("void observeJournalSession", close));
+        int endSession = closing.indexOf("if (!SESSION.end(event.getScreen())) return;");
+        assertTrue(endSession >= 0 && closing.indexOf("MendUi.clear()") > endSession);
         assertTrue(source.contains("s instanceof InventoryScreen"));
         assertTrue(source.contains("top.theillusivec4.curios.client.gui.CuriosScreen"));
         assertFalse(source.contains("getMenu().slots"));

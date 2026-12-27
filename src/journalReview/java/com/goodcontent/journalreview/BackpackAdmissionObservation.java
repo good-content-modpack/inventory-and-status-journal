@@ -11,7 +11,6 @@ import net.minecraft.world.item.Items;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.common.inventory.DynamicStackHandler;
-import java.nio.file.Files;
 
 /** Bounded read/simulated-insert observation of transformed production APIs on a network player. */
 final class BackpackAdmissionObservation {
@@ -21,13 +20,27 @@ final class BackpackAdmissionObservation {
             event.setResult(net.minecraftforge.eventbus.api.Event.Result.ALLOW);
         }
     }
-    static void observe(ServerPlayer player) throws Exception {
+    static void observe(ServerPlayer player) throws java.io.IOException {
         var bags = BuiltInRegistries.ITEM.stream().filter(BackpackItem.class::isInstance).toList();
+        var chestplate = new ItemStack(Items.IRON_CHESTPLATE);
+        if (!player.getItemBySlot(EquipmentSlot.CHEST).isEmpty() || !player.canTakeItem(chestplate)
+                || !new EntitySelector.MobCanWearArmorEntitySelector(chestplate).test(player))
+            throw new IllegalStateException("Backpack admission needs an empty chest slot and a passing native dispenser control");
         var zombie = EntityType.ZOMBIE.create(player.serverLevel());
         if (zombie == null) throw new IllegalStateException("Native mob fixture absent");
         zombie.setCanPickUpLoot(true);
         int failures = bags.size() == 6 ? 0 : 1;
         var rows = new StringBuilder();
+        var baseline = new StringBuilder();
+        for (var bag : bags) {
+            var stack = new ItemStack(bag);
+            var handler = new DynamicStackHandler(1, i -> new SlotContext("better_backpack", player, i, false, true));
+            boolean admitted = handler.isItemValid(0, stack) && handler.insertItem(0, stack.copy(), true).isEmpty();
+            if (!admitted) failures++;
+            if (!baseline.isEmpty()) baseline.append(',');
+            baseline.append("{\"item\":\"").append(BuiltInRegistries.ITEM.getKey(bag))
+                    .append("\",\"admitted\":").append(admitted).append('}');
+        }
         var competitor = new CompetingAllowListener();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(competitor);
         try {
@@ -80,17 +93,17 @@ final class BackpackAdmissionObservation {
                     .append("\",\"handler\":").append(valid).append(",\"api\":").append(api)
                     .append(",\"simulated_remainder\":").append(remainder).append('}');
             }
-            var chestplate = new ItemStack(Items.IRON_CHESTPLATE);
             boolean unrelated = chestplate.canEquip(EquipmentSlot.CHEST, player) && player.inventoryMenu.getSlot(6).mayPlace(chestplate);
             if (!unrelated) failures++;
             boolean unrelatedCurios = new DynamicStackHandler(1, i -> new SlotContext("back", player, i, false, true))
                 .isItemValid(0, new ItemStack(Items.STICK));
             if (!unrelatedCurios) failures++;
-            Files.writeString(JournalReview.root().resolve("backpack-admission.json"),
+            ReviewCommands.write(JournalReview.root(), "backpack-admission.json",
                 "{\"network_player\":\"" + player.getUUID() + "\",\"tier_count\":" + bags.size()
                 + ",\"failures\":" + failures + ",\"unrelated_chestplate\":" + unrelated
                 + ",\"unrelated_curios_allow_preserved\":" + unrelatedCurios
-                + ",\"competing_listener\":\"ALLOW\",\"pointer_input\":false,\"nonbackpack_functional\":[" + nonBackpackRows + "],\"rows\":[" + rows + "]}");
+                + ",\"competing_listener\":\"ALLOW\",\"pointer_input\":false,\"baseline_functional\":[" + baseline
+                + "],\"nonbackpack_functional\":[" + nonBackpackRows + "],\"rows\":[" + rows + "]}");
         } finally {
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(competitor);
             zombie.invalidateCaps();

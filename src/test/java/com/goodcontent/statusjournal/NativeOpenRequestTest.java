@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static com.goodcontent.statusjournal.NativeOpenRequest.Response.*;
 
 /** Deterministic client handoff lifecycle, not a rendered/native-interaction verdict. */
 class NativeOpenRequestTest {
@@ -19,13 +20,13 @@ class NativeOpenRequestTest {
         for (int i = 0; i < 100; i++) assertTrue(request.waiting());
         assertEquals(1, records.size());
         assertTrue(request.expire(NativeOpenRequest.TIMEOUT_NANOS));
-        assertFalse(request.acceptResponse());
+        assertEquals(DRAIN_THEN_VANILLA, request.acceptResponse(NativeOpenRequest.TIMEOUT_NANOS));
         assertEquals(3, records.size());
         assertTrue(records.get(1).contains("reason=timeout"));
         assertTrue(records.get(2).contains("result=drained"));
         assertTrue(records.get(2).contains("local_attempt=1"));
         assertTrue(request.begin(4_000_000_000L));
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(4_000_000_001L));
         assertTrue(records.get(4).contains("local_attempt=2"));
         assertTrue(records.get(4).contains("reason=native_response"));
     }
@@ -35,7 +36,7 @@ class NativeOpenRequestTest {
         assertTrue(request.begin(100));
         assertTrue(request.waiting());
         assertFalse(request.begin(101));
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(101));
         assertFalse(request.outstanding());
         assertTrue(request.begin(102));
     }
@@ -43,7 +44,7 @@ class NativeOpenRequestTest {
     @Test void noFixedDelayBeforeAcceptingAnImmediateReply() {
         var request = new NativeOpenRequest();
         request.begin(0);
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(1));
         assertFalse(request.expire(NativeOpenRequest.TIMEOUT_NANOS));
     }
 
@@ -56,9 +57,9 @@ class NativeOpenRequestTest {
         assertTrue(request.outstanding());
         assertFalse(request.expire(Long.MAX_VALUE));
         assertFalse(request.begin(21 + NativeOpenRequest.TIMEOUT_NANOS));
-        assertFalse(request.acceptResponse(), "Timed-out menu must close without rendering");
+        assertEquals(DRAIN_THEN_VANILLA, request.acceptResponse(21 + NativeOpenRequest.TIMEOUT_NANOS), "Close the exact late menu before opening fallback");
         assertTrue(request.begin(22 + NativeOpenRequest.TIMEOUT_NANOS));
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(23 + NativeOpenRequest.TIMEOUT_NANOS));
     }
 
     @Test void escapeSecondInventoryPressAndForeignScreensDrainInsteadOfReopening() {
@@ -70,7 +71,7 @@ class NativeOpenRequestTest {
             assertFalse(request.waiting(), reason);
             assertFalse(request.expire(NativeOpenRequest.TIMEOUT_NANOS), reason);
             assertFalse(request.begin(1), reason);
-            assertFalse(request.acceptResponse(), reason);
+            assertEquals(DRAIN, request.acceptResponse(1), reason);
             assertFalse(request.outstanding(), reason);
             assertTrue(request.begin(2), reason);
         }
@@ -83,11 +84,13 @@ class NativeOpenRequestTest {
         request.reset();
         assertFalse(request.outstanding());
         assertTrue(request.begin(1));
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(1));
         request.begin(2);
         request.reset();
         assertFalse(request.waiting());
+        assertFalse(request.outstanding());
         assertFalse(request.expire(Long.MAX_VALUE));
+        assertTrue(request.begin(3));
     }
 
     @Test void sameConnectionWorldOrPlayerReplacementMustStillDrainAnOldReply() {
@@ -96,16 +99,37 @@ class NativeOpenRequestTest {
         request.abandon();
         assertTrue(request.outstanding());
         assertFalse(request.begin(1));
-        assertFalse(request.acceptResponse());
+        assertEquals(DRAIN, request.acceptResponse(1));
         assertTrue(request.begin(2));
     }
 
     @Test void nativeHotkeyAndOtherUnsolicitedOpensAreUntouchedWhenIdle() {
         var request = new NativeOpenRequest();
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(0));
         request.abandon();
         assertFalse(request.outstanding());
-        assertTrue(request.acceptResponse());
+        assertEquals(ACCEPT, request.acceptResponse(1));
+    }
+
+    @Test void responseAtDeadlineBeforeNextTickDrainsThenFallsBackExactlyOnce() {
+        var request = new NativeOpenRequest();
+        assertTrue(request.begin(5));
+        assertEquals(DRAIN_THEN_VANILLA, request.acceptResponse(5 + NativeOpenRequest.TIMEOUT_NANOS));
+        assertFalse(request.expire(6 + NativeOpenRequest.TIMEOUT_NANOS));
+        assertFalse(request.outstanding());
+        assertTrue(request.begin(7 + NativeOpenRequest.TIMEOUT_NANOS));
+    }
+
+    @Test void secondInventoryRequestDefersAndEscapeOrForeignScreenCancelsItsFallback() {
+        var request = new NativeOpenRequest();
+        assertTrue(request.begin(0));
+        assertTrue(request.deferVanilla());
+        assertFalse(request.deferVanilla());
+        assertEquals(DRAIN_THEN_VANILLA, request.acceptResponse(2));
+        assertTrue(request.begin(3));
+        assertTrue(request.deferVanilla());
+        request.abandon();
+        assertEquals(DRAIN, request.acceptResponse(4));
     }
 
     @Test void monotonicDeadlineSupportsNegativeNanoTimeAndWraparound() {

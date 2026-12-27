@@ -7,6 +7,12 @@ public record JournalPanelLayout(boolean supported, int minimumWidth, int minimu
         public int right() { return x + width; }
         public boolean contains(double px, double py) { return px >= x && px < right() && py >= y && py < y + height; }
     }
+    /** The record frame consumes input; only this inset draws or activates its contents. */
+    static Box recordViewport(Box panel) {
+        int inset = 3;
+        return new Box(panel.x() + inset, panel.y() + inset,
+                Math.max(0, panel.width() - 2 * inset), Math.max(0, panel.height() - 2 * inset));
+    }
     public static final int GAP = 8, RECORD_MIN = 112, EMI_MIN = 96, MAX = 300;
     public static JournalPanelLayout fit(int width, int height, int nativeLeft, int nativeRight, int nativeBottom) {
         int occupied = nativeRight - nativeLeft;

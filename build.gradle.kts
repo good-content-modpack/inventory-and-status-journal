@@ -13,9 +13,12 @@ version = "0.1.0"
 base { archivesName.set("inventory-and-status-journal") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(17)) }
 // Isolated stock-Forge production-JAR review support; never included in the main JAR.
+val journalReviewProtocol = "src/journalReviewProtocol/java" // Pure file protocol, not a production source set.
 val journalReview by sourceSets.creating {
+    java.srcDir(journalReviewProtocol)
     compileClasspath += sourceSets.main.get().output
 }
+sourceSets.test.get().java.srcDir(journalReviewProtocol)
 configurations[journalReview.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 configurations[journalReview.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
 minecraft {
@@ -75,7 +78,7 @@ val verifyNativeBoundary by tasks.registering {
         val stringTargets=mapOf(
             "NativeCuriosRecipeBookMixin" to setOf("top.theillusivec4.curios.client.gui.CuriosScreen", "top.theillusivec4.curios.client.gui.CuriosScreenV2"),
             "NativeCuriosPolymorphMixin" to setOf("top.theillusivec4.curios.common.inventory.container.CuriosContainer", "top.theillusivec4.curios.common.inventory.container.CuriosContainerV2"))
-        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","EditBoxStyleAccessor")+nativeTargets.keys+stringTargets.keys
+        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","PauseScreenModeAccessor","EditBoxStyleAccessor")+nativeTargets.keys+stringTargets.keys
         ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
             val classes=jar.entries().asSequence().filter{it.name.endsWith(".class")}.toList()
             val retiredCombined=setOf("CombinedInventoryLayout", "CombinedMenuAccess", "InitialPersonalCraftingSelection", "NativeCombinedInventory", "NativeCombinedMenuHost", "NativeCombinedScope", "NativeInventoryPresentationAccess", "NativeSavedTabVisibility", "PersonalCraftingComponent", "PersonalCraftingMetadata", "PersonalRecipeGrid")
@@ -129,6 +132,7 @@ val verifyRuntimeRefmap by tasks.registering {
                 "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "m_280246_"),
             "JournalContainerRenderMixin" to mapOf("render" to "m_109093_"),
             "JournalButtonTextMixin" to mapOf("renderString" to "m_280139_"),
+            "PauseScreenModeAccessor" to mapOf("showPauseMenu" to "f_96306_"),
             "NativeCuriosPolymorphMixin" to mapOf(
                 "Lnet/minecraft/world/item/crafting/RecipeManager;getRecipeFor(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/Container;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;" to "m_44015_"),
             "NativeRecipeBookVisibilityAccess" to mapOf("setVisible" to "m_100369_", "xOffset" to "f_100276_", "width" to "f_100277_"),

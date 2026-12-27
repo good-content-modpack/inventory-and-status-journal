@@ -17,20 +17,25 @@ class SeparateNativeInventoryTest {
         String opening = source("NativeInventoryOpening.java");
         assertTrue(opening.contains("new CPacketOpenCurios(ItemStack.EMPTY)"));
         assertTrue(opening.contains("getCarried().isEmpty()"));
-        assertTrue(opening.contains("player.isCreative() || player.isSpectator()"));
-        assertTrue(opening.contains("player.containerMenu != player.inventoryMenu"));
+        assertTrue(opening.contains("player.isAlive() && !player.isCreative() && !player.isSpectator()"));
+        assertTrue(opening.contains("player.containerMenu == player.inventoryMenu"));
         assertTrue(opening.contains("handler.isEmpty()"));
         assertTrue(opening.contains("slots.getSlots() == 1"));
         assertFalse(opening.contains("setNewScreen"), "Never substitute a client-predicted container");
-        assertTrue(opening.indexOf("event.setCanceled(true);", opening.indexOf("REQUEST.begin("))
-                < opening.indexOf("sendToServer(new CPacketOpenCurios"), "Cancel intermediate vanilla before requesting native open");
+        int begin = opening.indexOf("REQUEST.begin(");
+        int cancel = opening.indexOf("event.setCanceled(true);", begin);
+        int send = opening.indexOf("sendToServer(new CPacketOpenCurios", begin);
+        assertTrue(begin >= 0 && cancel > begin && send > cancel, "Cancel intermediate vanilla before requesting native open");
         assertTrue(opening.contains("nativeScreen.getMenu() == player.containerMenu"));
-        assertTrue(opening.contains("REQUEST.acceptResponse()"));
+        assertTrue(opening.contains("REQUEST.acceptResponse(System.nanoTime())"));
         assertTrue(opening.contains("player.closeContainer()"), "Late abandoned menu must be closed natively");
         assertTrue(opening.contains("old.getMenu() != player.inventoryMenu"), "Never restore replaced foreign menus");
         assertTrue(opening.contains("if (fallback) return"), "Timeout fallback must not recurse");
         assertTrue(opening.contains("REQUEST.expire(System.nanoTime())"));
-        assertTrue(opening.contains("mc.setScreen(new InventoryScreen(mc.player))"));
+        int close = opening.indexOf("player.closeContainer();");
+        int fallback = opening.indexOf("mc.setScreen(new InventoryScreen(player))");
+        assertTrue(close >= 0 && fallback > close && opening.contains("Response.DRAIN_THEN_VANILLA"),
+                "Fallback must wait for exact native close rather than exposing inventory during drain");
         assertTrue(opening.contains("TickEvent.Phase.END"));
         assertTrue(opening.contains("GLFW.GLFW_KEY_ESCAPE"));
         assertTrue(opening.contains("connection != mc.getConnection()"));

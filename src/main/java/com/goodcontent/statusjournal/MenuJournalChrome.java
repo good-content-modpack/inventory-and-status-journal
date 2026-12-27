@@ -1,5 +1,6 @@
 package com.goodcontent.statusjournal;
 
+import com.goodcontent.statusjournal.mixin.PauseScreenModeAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -17,7 +18,20 @@ public final class MenuJournalChrome {
     private MenuJournalChrome() {}
 
     private static boolean supported(Screen screen) {
-        return screen instanceof TitleScreen || screen instanceof PauseScreen;
+        return screen instanceof TitleScreen || isFullPauseMenu(screen);
+    }
+
+    private static boolean isFullPauseMenu(Screen screen) {
+        return screen instanceof PauseScreen && screen instanceof PauseScreenModeAccessor menu && menu.statusjournal$showPauseMenu();
+    }
+
+    private static boolean paintsButton(Button button) {
+        return button.getClass() == Button.class && button.visible && button.getWidth() > 4 && button.getHeight() > 0;
+    }
+
+    public static boolean replacesPauseLabel(Screen screen, Button button) {
+        return isFullPauseMenu(screen) && paintsButton(button)
+                && screen.children().stream().anyMatch(child -> child == button);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -31,15 +45,18 @@ public final class MenuJournalChrome {
         Screen screen = event.getScreen();
         if (!supported(screen)) return;
         var graphics = event.getGuiGraphics();
-        if (screen instanceof PauseScreen) {
+        if (isFullPauseMenu(screen)) {
             for (var child : screen.children()) {
-                if (!(child instanceof Button button) || button.getClass() != Button.class || !button.visible) continue;
+                if (!(child instanceof Button button) || !paintsButton(button)) continue;
                 int bx = button.getX(), by = button.getY(), bw = button.getWidth(), bh = button.getHeight();
                 graphics.fill(bx, by, bx + bw, by + bh, JournalClient.GREEN);
                 graphics.fill(bx, by, bx + bw, by + 2, JournalClient.RULE);
                 var font = Minecraft.getInstance().font;
-                graphics.drawString(font, button.getMessage(), bx + (bw - font.width(button.getMessage())) / 2,
-                    by + (bh - font.lineHeight) / 2, JournalPalette.TEXT, false);
+                graphics.enableScissor(bx + 2, by, bx + bw - 2, by + bh);
+                try {
+                    graphics.drawString(font, button.getMessage(), bx + Math.max(2, (bw - font.width(button.getMessage())) / 2),
+                        by + (bh - font.lineHeight) / 2, button.active ? JournalPalette.TEXT : JournalPalette.MUTED_TEXT, false);
+                } finally { graphics.disableScissor(); }
             }
             int headingX = screen.width / 2 - 60, headingY = 32;
             graphics.fill(headingX, headingY, headingX + 120, headingY + 20, JournalClient.RULE);

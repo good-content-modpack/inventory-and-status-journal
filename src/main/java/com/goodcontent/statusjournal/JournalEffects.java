@@ -17,10 +17,9 @@ import java.util.List;
 final class JournalEffects {
     record View(List<MobEffectInstance> effects, JournalEffectLayout layout) {}
     private static int firstRow;
-    private static JournalEffectLayout previousLayout;
     private static Screen subject;
     private static Object playerSubject;
-    static void clear() { firstRow = 0; previousLayout = null; subject = null; playerSubject = null; }
+    static void clear() { firstRow = 0; subject = null; playerSubject = null; }
     static View snapshot(Screen screen, JournalPanelLayout panels) {
         var mc = Minecraft.getInstance();
         var effects = mc.player == null ? List.<MobEffectInstance>of() : mc.player.getActiveEffects().stream()
@@ -37,10 +36,11 @@ final class JournalEffects {
         for (var child : screen.children()) if (child instanceof AbstractWidget widget && widget.visible
                 && widget.getX() < right && widget.getX() + widget.getWidth() > left)
             top = Math.min(top, widget.getY());
-        var layout = JournalEffectLayout.fit(screen.width, left, right, top, effects.size());
-        if (subject != screen || playerSubject != mc.player || !layout.equals(previousLayout)) firstRow = 0;
-        subject = screen; playerSubject = mc.player; previousLayout = layout;
-        firstRow = Math.max(0, Math.min(firstRow, layout.maxScroll(effects.size())));
+        var layout = JournalEffectLayout.fit(screen.width, left, right, Math.min(screen.height, top), effects.size());
+        if (subject != screen || playerSubject != mc.player) firstRow = 0;
+        subject = screen; playerSubject = mc.player;
+        if (layout.mode() == JournalEffectLayout.Mode.ROWS)
+            firstRow = Math.max(0, Math.min(firstRow, layout.maxScroll(effects.size())));
         return new View(effects, layout);
     }
     static boolean scroll(View view, double x, double y, double amount) {
@@ -54,7 +54,7 @@ final class JournalEffects {
     }
     static void draw(GuiGraphics g, Screen screen, View view) {
         var mc = Minecraft.getInstance(); var layout = view.layout(); var box = layout.box();
-        if (layout.mode() == JournalEffectLayout.Mode.EMPTY) return;
+        if (layout.mode() == JournalEffectLayout.Mode.EMPTY || box.height() == 0) return;
         if (layout.mode() == JournalEffectLayout.Mode.UNSUPPORTED) {
             g.fill(box.x(), box.y(), box.right(), box.y() + box.height(), JournalClient.PAPER);
             String notice = Component.translatable("journal.status_journal.effects_no_room").getString();

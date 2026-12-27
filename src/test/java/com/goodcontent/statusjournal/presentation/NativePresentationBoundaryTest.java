@@ -36,7 +36,7 @@ class NativePresentationBoundaryTest {
     }
     @Test void generatedTexturesNeverReplaceSourceIdentity() throws Exception {
         String cache=Files.readString(MAIN.resolve("presentation/GuiTextureThemeCache.java"));
-        assertFalse(cache.contains("register(original"));assertTrue(cache.contains("register(generated"));assertTrue(cache.contains("64L*1024*1024"));assertTrue(cache.contains("manager.release"));assertTrue(cache.contains(".mcmeta"));
+        assertFalse(cache.contains("register(original"));assertTrue(cache.contains("register(generated"));assertTrue(cache.contains("BUDGET.fits"));assertTrue(cache.contains("manager.release"));assertTrue(cache.contains(".mcmeta"));
     }
     @Test void nativeTooltipsAndCarriedStacksFollowModalPanel() throws Exception {
         String render=Files.readString(MAIN.resolve("mixin/JournalPanelRenderMixin.java"));

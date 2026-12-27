@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -40,7 +42,7 @@ public final class NativeInventoryOpening {
         levelIdentity = mc.level;
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
     public static void opening(ScreenEvent.Opening event) {
         var mc = Minecraft.getInstance();
         observeContext(mc);
@@ -51,8 +53,10 @@ public final class NativeInventoryOpening {
         if (next instanceof AbstractContainerScreen<?> nativeScreen
                 && nativeScreen.getMenu() instanceof ICuriosMenu
                 && nativeScreen.getMenu() == player.containerMenu) {
-            if (!player.isAlive() || player.isCreative() || player.isSpectator()) REQUEST.abandon();
-            if (!REQUEST.acceptResponse()) {
+            if (event.isCanceled() && !REQUEST.outstanding()) return;
+            if (event.isCanceled() || !eligible(player) || REQUEST.outstanding() && mc.screen != origin) REQUEST.abandon();
+            var response = REQUEST.acceptResponse(System.nanoTime());
+            if (response != NativeOpenRequest.Response.ACCEPT) {
                 event.setCanceled(true);
                 // Forge assigns the native container before posting ScreenEvent.Opening.
                 // Native close acknowledges that exact menu and resets inventory authority.
@@ -64,21 +68,28 @@ public final class NativeInventoryOpening {
                 fallback = true;
                 try {
                     player.closeContainer();
-                    if (preserve && previous != null) mc.setScreen(previous);
+                    // Native close works on the exact server menu ID. Later item
+                    // clicks are ordered after that close on the same connection.
+                    if (response == NativeOpenRequest.Response.DRAIN_THEN_VANILLA && previous == origin
+                            && inventoryAuthority(player)) mc.setScreen(new InventoryScreen(player));
+                    else if (preserve && previous != null) mc.setScreen(previous);
                 } finally { fallback = false; }
             }
             origin = null;
             return;
         }
+        if (event.isCanceled()) return;
         if (REQUEST.outstanding()) {
-            // A second inventory press chooses vanilla; Escape/foreign screens cancel the wait.
-            // Keep a tombstone until the untagged reply drains, including after timeout.
-            REQUEST.abandon();
+            if (next instanceof InventoryScreen) {
+                event.setCanceled(true);
+                if (inventoryAuthority(player) && mc.screen == origin) {
+                    REQUEST.deferVanilla();
+                    awaitingAuthority(player);
+                } else REQUEST.abandon();
+            } else REQUEST.abandon();
             return;
         }
-        if (!(next instanceof InventoryScreen)) return;
-        if (player.isCreative() || player.isSpectator()
-            || player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()) return;
+        if (!(next instanceof InventoryScreen) || !inventoryAuthority(player)) return;
         var handler = CuriosApi.getCuriosInventory(player).resolve();
         if (handler.isEmpty()) return;
         boolean ready = NativeEquipmentSchema.TYPES.stream().allMatch(type ->
@@ -107,16 +118,20 @@ public final class NativeInventoryOpening {
         var mc = Minecraft.getInstance();
         observeContext(mc);
         if (!REQUEST.waiting()) return;
-        if (mc.player == null || mc.screen != origin || mc.player.containerMenu != mc.player.inventoryMenu
-                || !mc.player.isAlive() || mc.player.isCreative() || mc.player.isSpectator()
-                || !mc.player.containerMenu.getCarried().isEmpty()) {
+        if (mc.player == null || mc.screen != origin || !inventoryAuthority(mc.player)) {
             REQUEST.abandon();
             return;
         }
-        if (REQUEST.expire(System.nanoTime())) {
-            fallback = true;
-            try { mc.setScreen(new InventoryScreen(mc.player)); }
-            finally { fallback = false; }
-        }
+        if (REQUEST.expire(System.nanoTime())) awaitingAuthority(mc.player);
+    }
+
+    private static boolean eligible(LocalPlayer player) { return player.isAlive() && !player.isCreative() && !player.isSpectator(); }
+
+    private static boolean inventoryAuthority(LocalPlayer player) {
+        return eligible(player) && player.containerMenu == player.inventoryMenu && player.containerMenu.getCarried().isEmpty();
+    }
+
+    private static void awaitingAuthority(LocalPlayer player) {
+        player.displayClientMessage(Component.translatable("message.status_journal.native_inventory_pending"), true);
     }
 }

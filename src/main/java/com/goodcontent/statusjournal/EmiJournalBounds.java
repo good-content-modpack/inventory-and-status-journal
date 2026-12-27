@@ -38,11 +38,8 @@ public final class EmiJournalBounds {
     private static SidebarType originalType;
     private static ButtonVisibility originalConfigButtonVisibility;
     private static ButtonVisibility originalTreeButtonVisibility;
-    private static List<SidebarPages.SidebarPage> originalLeftPages;
-    private static int originalSearchX, originalSearchY, originalSearchWidth, originalSearchHeight;
-    private static boolean originalSearchVisible = true;
-    private static boolean originalSearchBordered = true;
-    private static int originalSearchTextColor;
+    private static List<SidebarPages.SidebarPage> originalLeftPages, originalRightPages;
+    private static final WidgetRestoration<dev.emi.emi.screen.widget.EmiSearchWidget> SEARCH = new WidgetRestoration<>();
 
     private EmiJournalBounds() {}
 
@@ -89,24 +86,21 @@ public final class EmiJournalBounds {
             originalColumns = EmiConfig.rightSidebarSize.values.getInt(0);
             originalSubpanels = new ArrayList<>(EmiConfig.rightSidebarSubpanels.subpanels);
             originalLeftPages = new ArrayList<>(EmiConfig.leftSidebarPages.pages);
+            originalRightPages = new ArrayList<>(EmiConfig.rightSidebarPages.pages);
+            EmiConfig.rightSidebarPages.pages = new ArrayList<>(originalRightPages.stream()
+                    .filter(page -> page.type != SidebarType.FAVORITES).toList());
+            if (EmiConfig.rightSidebarPages.pages.stream().noneMatch(page -> page.type == SidebarType.INDEX))
+                EmiConfig.rightSidebarPages.pages.add(new SidebarPages.SidebarPage(SidebarType.INDEX));
             originalConfigButtonVisibility = EmiConfig.emiConfigButtonVisibility;
             originalTreeButtonVisibility = EmiConfig.recipeTreeButtonVisibility;
             EmiConfig.leftSidebarPages.pages = new ArrayList<>();
             var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
             originalType = panel == null ? null : panel.getType();
             if (panel != null) panel.setType(SidebarType.INDEX);
-            if (EmiScreenManager.search != null) {
-                var search = EmiScreenManager.search;
-                originalSearchX = search.getX(); originalSearchY = search.getY();
-                originalSearchWidth = search.getWidth(); originalSearchHeight = search.getHeight();
-                originalSearchVisible = search.visible;
-                originalSearchBordered = ((EditBoxStyleAccessor) search).statusjournal$isBordered();
-                originalSearchTextColor = ((EditBoxStyleAccessor) search).statusjournal$getTextColor();
-            }
         }
         int right = JournalClient.emiRightInset(screen);
-        EmiConfig.emiConfigButtonVisibility = JournalClient.showEmi(screen) ? ButtonVisibility.SHOWN : ButtonVisibility.HIDDEN;
-        EmiConfig.recipeTreeButtonVisibility = JournalClient.showEmi(screen) ? ButtonVisibility.SHOWN : ButtonVisibility.HIDDEN;
+        EmiConfig.emiConfigButtonVisibility = ButtonVisibility.SHOWN;
+        EmiConfig.recipeTreeButtonVisibility = ButtonVisibility.SHOWN;
         // EMI first constrains its bounds around the native search widget, then
         // applies margins and the native 18px header. An absolute search/header
         // offset here counts that reserved space twice and can strand th at zero.
@@ -133,7 +127,7 @@ public final class EmiJournalBounds {
             EmiScreenManager.forceRecalculate();
         }
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
-        if (panel != null && JournalClient.showEmi(screen)) {
+        if (panel != null) {
             int controlsY = JournalClient.panelTop(screen) + (narrowHeader(screen) ? 27 : 7);
             int rightEdge = JournalClient.emiContentX(screen) + JournalClient.emiContentWidth(screen);
             panel.pageLeft.setX(rightEdge - 54); panel.pageLeft.setY(controlsY);
@@ -148,10 +142,10 @@ public final class EmiJournalBounds {
                 EmiScreenManager.tree.setY(narrowHeader(screen) ? controlsY + 20 : controlsY);
             }
         }
-        if (EmiScreenManager.search != null) {
-            var search = EmiScreenManager.search;
-            search.setVisible(JournalClient.showEmi(screen));
-            if (!JournalClient.showEmi(screen)) return;
+        var search = EmiScreenManager.search;
+        SEARCH.prepare(search, EmiJournalBounds::captureSearch);
+        if (search != null) {
+            search.setVisible(true);
             search.setX(JournalClient.emiContentX(screen) + 4);
             search.setY(searchY(screen) + 4);
             search.setWidth(JournalClient.emiContentWidth(screen) - 8);
@@ -159,6 +153,20 @@ public final class EmiJournalBounds {
             search.setBordered(false);
             search.setTextColor(JournalClient.INK);
         }
+    }
+
+    private static Runnable captureSearch(dev.emi.emi.screen.widget.EmiSearchWidget search) {
+        int x = search.getX(), y = search.getY(), width = search.getWidth(), height = search.getHeight();
+        boolean visible = search.visible;
+        boolean originalSearchBordered = ((EditBoxStyleAccessor) search).statusjournal$isBordered();
+        int color = ((EditBoxStyleAccessor) search).statusjournal$getTextColor();
+        return () -> {
+            search.setVisible(visible);
+            search.setX(x); search.setY(y);
+            search.setWidth(width); search.setHeight(height);
+            search.setBordered(originalSearchBordered);
+            search.setTextColor(color);
+        };
     }
 
     @SubscribeEvent
@@ -181,18 +189,12 @@ public final class EmiJournalBounds {
         EmiConfig.rightSidebarMargins = original;
         EmiConfig.rightSidebarSubpanels.subpanels = originalSubpanels;
         EmiConfig.leftSidebarPages.pages = originalLeftPages;
+        EmiConfig.rightSidebarPages.pages = originalRightPages;
         EmiConfig.emiConfigButtonVisibility = originalConfigButtonVisibility;
         EmiConfig.recipeTreeButtonVisibility = originalTreeButtonVisibility;
         var panel = EmiScreenManager.getPanelFor(SidebarSide.RIGHT);
         if (panel != null && originalType != null) panel.setType(originalType);
-        if (EmiScreenManager.search != null) {
-            var search = EmiScreenManager.search;
-            search.setVisible(originalSearchVisible);
-            search.setX(originalSearchX); search.setY(originalSearchY);
-            search.setWidth(originalSearchWidth); search.setHeight(originalSearchHeight);
-            search.setBordered(originalSearchBordered);
-            search.setTextColor(originalSearchTextColor);
-        }
+        SEARCH.clear();
         EmiConfig.rightSidebarSize.values.set(0, originalColumns);
         EmiConfig.rightSidebarSize.values.set(1, originalRows);
         original = null;
@@ -206,6 +208,7 @@ public final class EmiJournalBounds {
         appliedBottomMargin = -1;
         originalSubpanels = null;
         originalLeftPages = null;
+        originalRightPages = null;
         originalConfigButtonVisibility = null;
         originalTreeButtonVisibility = null;
         originalType = null;

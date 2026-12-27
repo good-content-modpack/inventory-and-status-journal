@@ -31,14 +31,14 @@ public final class TitleJournalLayout {
         var layer = ScreenCustomizationLayerHandler.getLayerOfScreen(screen);
         if (layer == null || layer.layoutBase == null) return;
         var cover = layer.getMenuBackgroundByInstanceIdentifier("good_content_journal_cover");
-        var frame = TitleCoverFrame.at(screen.width, screen.height, cover instanceof ImageMenuBackground);
-        if (cover instanceof ImageMenuBackground image) {
-            var texture = image.textureSupplier.get();
-            String path = frame.wide() ? "[source:local]/config/fancymenu/assets/journal-title-wide.png"
-                    : frame.narrow() ? "[source:local]/config/fancymenu/assets/journal-title-narrow.png"
-                    : "[source:local]/config/fancymenu/assets/journal-title.png";
-            if (!path.equals(texture.getSourceWithPrefix())) texture.setSource(path);
-        }
+        if (!(cover instanceof ImageMenuBackground image)) return;
+        var frame = TitleCoverFrame.at(screen.width, screen.height);
+        if (!frame.fitsControls()) return;
+        var texture = image.textureSupplier.get();
+        String path = frame.wide() ? "[source:local]/config/fancymenu/assets/journal-title-wide.png"
+                : frame.narrow() ? "[source:local]/config/fancymenu/assets/journal-title-narrow.png"
+                : "[source:local]/config/fancymenu/assets/journal-title.png";
+        if (!path.equals(texture.getSourceWithPrefix())) texture.setSource(path);
         for (var element : layer.vanillaWidgetElements) {
             switch (element.getInstanceIdentifier()) {
                 case "mc_titlescreen_singleplayer_button" -> place(element, frame, 0);
