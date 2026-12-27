@@ -30,7 +30,12 @@ class OriginalJournalPanelsTest {
             "allocate","937a467f3bf0bb7a56386a4db4f6ba617ccc5e5d8ccb34f75fba74781c3f3117",
             "journalEmiButton","95ce86acad3640dc8dcecd82e43a5af50e8500765760a6341b5ac21eb38e84fe",
             "renderEmiNavigation","ea1e28b0c18cff378177b6d7760cb65c909bee5a6df43ea50380ba7b02daa497");
-        for(var entry:original.entrySet())assertEquals(entry.getValue(),methodHash(client,entry.getKey()),entry.getKey());
+        // Pin the new packet binding and prove reversing just that migration restores the archived allocation.
+        assertEquals("51632d93917c480e4de7acf7419bb81e2282548780f0206d50d44ca1e9f7af99",methodHash(client,"allocate"));
+        String archived = client.replace("var basis = stats.getManualBasis();", "")
+            .replace("if (basis == null) return;", "")
+            .replace("new C2SApplyStats(requested, basis, java.util.UUID.randomUUID())", "new C2SApplyStats(requested)");
+        for(var entry:original.entrySet())assertEquals(entry.getValue(),methodHash(entry.getKey().equals("allocate") ? archived : client,entry.getKey()),entry.getKey());
         // Body feedback is intentionally shared with Door; unrelated archived panels remain pinned.
         assertTrue(client.contains("MendUi.presentation(body)"));
         assertTrue(client.contains("Math.round(view.progress()*100)"));

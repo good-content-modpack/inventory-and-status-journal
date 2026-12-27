@@ -315,9 +315,11 @@ public final class JournalClient {
     private static void allocate(ClientStatDef def) {
         var stats = ClientCache.INSTANCE.getStats();
         if (stats.getUnspent() <= 0 || (def.getMaxPoints() >= 0 && stats.getAllocations().getOrDefault(def.getId(), 0) >= def.getMaxPoints())) return;
+        var basis = stats.getManualBasis();
+        if (basis == null) return;
         Map<String, Integer> requested = new HashMap<>(stats.getAllocations());
         requested.merge(def.getId(), 1, Integer::sum);
-        Network.INSTANCE.sendToServer(new C2SApplyStats(requested));
+        Network.INSTANCE.sendToServer(new C2SApplyStats(requested, basis, java.util.UUID.randomUUID()));
     }
     private static void drawEmiPanel(GuiGraphics g, Screen screen) {
         Layout l=Layout.forScreen(screen);
