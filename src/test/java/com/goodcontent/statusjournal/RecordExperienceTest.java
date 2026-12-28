@@ -72,7 +72,10 @@ class RecordExperienceTest {
         assertTrue(source.contains("top.theillusivec4.curios.client.gui.CuriosScreen"));
         assertFalse(source.contains("BackpackScreen"));
         assertTrue(source.contains("record.nutritionTop() + index * rowHeight - recordScroll"));
-        assertTrue(source.contains("by=l.y()+record.statY(i)"));
-        assertTrue(source.contains("y = l.y() + record.statY(i)"));
+        String row = "var row = record.statBox(l.contentX(), l.y(), l.innerWidth(), i);";
+        assertTrue(source.contains(row + "\n            if (row.contains(e.getMouseX(), y)) { allocate(defs.get(i)); return; }"));
+        assertTrue(source.contains(row + "\n            int x = row.x(), y = row.y();"));
+        assertTrue(Files.readString(Path.of("src/main/java/com/goodcontent/statusjournal/RecordGeometry.java"))
+                .contains("y + statY(index), column, STAT_ROW - 1"));
     }
 }
