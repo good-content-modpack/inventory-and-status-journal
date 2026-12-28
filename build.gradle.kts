@@ -1,4 +1,6 @@
 import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 import java.util.jar.Manifest as JarManifest
 import org.objectweb.asm.*
@@ -27,11 +29,13 @@ minecraft {
 repositories { mavenCentral(); maven("https://cursemaven.com") }
 val emiNative by configurations.creating { isTransitive = false }
 val curiosNative by configurations.creating { isTransitive = false }
-fun ownedJar(repository: String, artifact: String): java.io.File {
-    val staged=providers.environmentVariable("BC_CUSTOM_MOD_JAR_DIR").orNull
-    val jar=if(staged==null)file("../$repository/build/libs/$artifact")else file(staged).resolve(artifact)
-    require(jar.isFile){"Missing custom-mod dependency $jar"};return jar
-}
+fun ownedJar(repository: String, artifact: String) = providers.environmentVariable("BC_CUSTOM_MOD_JAR_DIR")
+    .map { file(it).resolve(artifact) }
+    .orElse(layout.projectDirectory.file("../$repository/build/libs/$artifact").asFile)
+    .map { jar ->
+        require(jar.isFile) { "Missing custom-mod dependency $jar" }
+        jar
+    }
 dependencies {
     minecraft("net.minecraftforge:forge:1.20.1-47.4.22")
     add(journalReview.compileOnlyConfigurationName, fg.deobf("curse.maven:sophisticated-backpacks-422301:10219307"))
@@ -65,6 +69,7 @@ tasks.named<JavaCompile>("compileJava") {
     options.isIncremental = false
 }
 tasks.named<Jar>("jar") {
+    destinationDirectory.set(layout.buildDirectory.dir("intermediate-jars"))
     dependsOn(tasks.named("compileJava"))
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(generatedRefmap) { rename { "status_journal.refmap.json" } }
@@ -73,36 +78,70 @@ tasks.named<Jar>("jar") {
 val verifyNativeBoundary by tasks.registering {
     dependsOn(tasks.named("reobfJar"))
     doLast {
-        val nativeTargets=mapOf(
-            "NativeRecipeBookVisibilityAccess" to "net/minecraft/client/gui/screens/recipebook/RecipeBookComponent")
-        val stringTargets=mapOf(
-            "NativeCuriosRecipeBookMixin" to setOf("top.theillusivec4.curios.client.gui.CuriosScreen", "top.theillusivec4.curios.client.gui.CuriosScreenV2"),
-            "NativeCuriosPolymorphMixin" to setOf("top.theillusivec4.curios.common.inventory.container.CuriosContainer", "top.theillusivec4.curios.common.inventory.container.CuriosContainerV2"))
-        val allowed=setOf("JournalContainerRenderMixin","JournalGuiTextureMixin","JournalPanelRenderMixin","JournalDirtBackgroundMixin","JournalListBackgroundMixin","CreateWorldTabBarMixin","CreateWorldTabButtonMixin","JournalButtonTextMixin","PauseScreenModeAccessor","EditBoxStyleAccessor")+nativeTargets.keys+stringTargets.keys
+        val targets = mapOf(
+            "NativeRecipeBookVisibilityAccess" to setOf("net/minecraft/client/gui/screens/recipebook/RecipeBookComponent"),
+            "NativeCuriosRecipeBookMixin" to setOf("top/theillusivec4/curios/client/gui/CuriosScreen", "top/theillusivec4/curios/client/gui/CuriosScreenV2"),
+            "NativeCuriosPolymorphMixin" to setOf("top/theillusivec4/curios/common/inventory/container/CuriosContainer", "top/theillusivec4/curios/common/inventory/container/CuriosContainerV2"),
+            "JournalContainerRenderMixin" to setOf("net/minecraft/client/renderer/GameRenderer"),
+            "JournalGuiTextureMixin" to setOf("net/minecraft/client/gui/GuiGraphics"),
+            "JournalPanelRenderMixin" to setOf("net/minecraft/client/gui/screens/inventory/AbstractContainerScreen"),
+            "JournalDirtBackgroundMixin" to setOf("net/minecraft/client/gui/screens/Screen"),
+            "JournalListBackgroundMixin" to setOf("net/minecraft/client/gui/components/AbstractSelectionList"),
+            "CreateWorldTabBarMixin" to setOf("net/minecraft/client/gui/components/tabs/TabNavigationBar"),
+            "CreateWorldTabButtonMixin" to setOf("net/minecraft/client/gui/components/TabButton"),
+            "JournalButtonTextMixin" to setOf("net/minecraft/client/gui/components/AbstractButton"),
+            "PauseScreenModeAccessor" to setOf("net/minecraft/client/gui/screens/PauseScreen"),
+            "EditBoxStyleAccessor" to setOf("net/minecraft/client/gui/components/EditBox")
+        )
+        val allowed = targets.keys
         ZipFile(layout.buildDirectory.file("reobfJar/output.jar").get().asFile).use { jar ->
             val classes=jar.entries().asSequence().filter{it.name.endsWith(".class")}.toList()
             val retiredCombined=setOf("CombinedInventoryLayout", "CombinedMenuAccess", "InitialPersonalCraftingSelection", "NativeCombinedInventory", "NativeCombinedMenuHost", "NativeCombinedScope", "NativeInventoryPresentationAccess", "NativeSavedTabVisibility", "PersonalCraftingComponent", "PersonalCraftingMetadata", "PersonalRecipeGrid")
             require(classes.none { it.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class") in retiredCombined || it.name.contains("/mixin/NativeCombined") || it.name.contains("/mixin/PersonalCrafting") || it.name.contains("/mixin/NativeBackpackContextAccess") || it.name.contains("/mixin/NativeEquippedOpenGuardMixin") }) { "Retired combined backpack integration shipped" }
             require(jar.getEntry("META-INF/accesstransformer.cfg") == null) { "Retired slot-coordinate access transformer shipped" }
             require(classes.none{it.name.contains("journalreview")||it.name.contains("journaltestsupport")||it.name.contains("nativeinventorytestsupport")||it.name.contains("runtimetestsupport")||it.name.substringAfterLast('/').startsWith("Storage")||it.name.substringAfterLast('/').startsWith("Portable")||it.name.contains("JournalMenu")||it.name.contains("JournalInventoryScreen")||it.name.contains("Surplus")||it.name.contains("BagFace")||it.name.contains("ForeignCrafting")}){"Retired inventory machinery or test fixture leaked into production"}
-            classes.filter{it.name.contains("/mixin/")}.forEach { entry ->
-                val mixinName=entry.name.substringAfterLast('/').substringBefore('$').removeSuffix(".class")
-                require(mixinName in allowed){"Unexpected runtime mixin ${entry.name}"}
+            val seen = mutableSetOf<String>()
+            classes.filter { it.name.contains("/mixin/") }.forEach { entry ->
+                val leaf = entry.name.substringAfterLast('/').removeSuffix(".class")
+                val mixinName = leaf.substringBefore('$')
+                require(mixinName in allowed) { "Unexpected runtime mixin ${entry.name}" }
                 jar.getInputStream(entry).use { input ->
-                    ClassReader(input).accept(object:ClassVisitor(Opcodes.ASM9){
-                        override fun visitAnnotation(descriptor:String,visible:Boolean):AnnotationVisitor? {
-                            if(descriptor!="Lorg/spongepowered/asm/mixin/Mixin;")return null
-                            return object:AnnotationVisitor(Opcodes.ASM9){
-                                override fun visitArray(name:String?):AnnotationVisitor? = if(name=="value")object:AnnotationVisitor(Opcodes.ASM9){
-                                    override fun visit(name:String?,value:Any?){val target=(value as org.objectweb.asm.Type).internalName;require(if(mixinName in nativeTargets) target==nativeTargets[mixinName] else if(mixinName in stringTargets) target.replace('/','.') in stringTargets.getValue(mixinName) else !target.startsWith("net/minecraft/world/")&&!target.startsWith("net/minecraft/network/")&&!target.startsWith("net/p3pp3rf1y/")){"Unapproved gameplay/storage/network mixin target $target in $mixinName"}}
-                                }else if(name=="targets")object:AnnotationVisitor(Opcodes.ASM9){
-                                    override fun visit(name:String?,value:Any?){require(value in (stringTargets[mixinName]?:emptySet<String>())){"Unapproved string mixin target $value in $mixinName"}}
-                                }else null
+                    ClassReader(input).accept(object : ClassVisitor(Opcodes.ASM9) {
+                        val actual = mutableListOf<String>()
+                        var annotations = 0
+                        override fun visitAnnotation(descriptor: String, visible: Boolean): AnnotationVisitor? {
+                            if (descriptor != "Lorg/spongepowered/asm/mixin/Mixin;") return null
+                            annotations++
+                            return object : AnnotationVisitor(Opcodes.ASM9) {
+                                override fun visitArray(name: String?): AnnotationVisitor? = when (name) {
+                                    "value", "targets" -> object : AnnotationVisitor(Opcodes.ASM9) {
+                                        override fun visit(name: String?, value: Any?) {
+                                            actual += when (value) {
+                                                is org.objectweb.asm.Type -> value.internalName
+                                                is String -> value.replace('.', '/')
+                                                else -> error("Malformed @Mixin target in $mixinName")
+                                            }
+                                        }
+                                    }
+                                    else -> null
+                                }
                             }
                         }
-                    },ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+                        override fun visitEnd() {
+                            if (leaf != mixinName) {
+                                require(annotations == 0) { "Unexpected mixin annotation in nested helper $leaf" }
+                                return
+                            }
+                            val expected = targets.getValue(mixinName)
+                            require(annotations == 1 && actual.size == expected.size && actual.toSet() == expected) {
+                                "Incorrect @Mixin targets for $mixinName: $actual (expected $expected)"
+                            }
+                            seen.add(mixinName)
+                        }
+                    }, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
                 }
             }
+            require(seen == allowed) { "Missing required production mixin classes: ${allowed - seen}" }
             require(jar.entries().asSequence().none { it.name.contains("contract-manifest") || it.name.contains("native-inventory-manifest") }){"Retired contract manifest shipped"}
         }
     }
@@ -112,34 +151,35 @@ val verifyRuntimeRefmap by tasks.registering {
     description = "Validates every registered production mixin's remapped Minecraft references."
     dependsOn(tasks.named("reobfJar"))
     val runtimeJar = layout.buildDirectory.file("reobfJar/output.jar")
-    inputs.file(runtimeJar)
+    inputs.files(runtimeJar, generatedRefmap)
     doLast {
         // Alias contracts inspected from this pinned toolchain's generated AP output, not a shipped refmap.
         val expected = mapOf(
-            "EditBoxStyleAccessor" to mapOf("bordered" to "f_94096_", "textColor" to "f_94103_"),
+            "EditBoxStyleAccessor" to mapOf("bordered" to "f_94096_:Z", "textColor" to "f_94103_:I"),
             "JournalGuiTextureMixin" to mapOf(
-                "renderTooltipInternal" to "m_280497_",
-                "innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V" to "m_280479_",
-                "blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V" to "m_280312_",
-                "innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V" to "m_280444_"),
-            "JournalPanelRenderMixin" to mapOf("render" to "m_88315_",
-                "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;renderLabels(Lnet/minecraft/client/gui/GuiGraphics;II)V" to "m_280003_"),
+                "renderTooltipInternal" to "Lnet/minecraft/client/gui/GuiGraphics;m_280497_(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;)V",
+                "innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V" to "Lnet/minecraft/client/gui/GuiGraphics;m_280479_(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFFFFFF)V",
+                "blit(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V" to "Lnet/minecraft/client/gui/GuiGraphics;m_280312_(Lnet/minecraft/resources/ResourceLocation;IIIIIIIFFII)V",
+                "innerBlit(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V" to "Lnet/minecraft/client/gui/GuiGraphics;m_280444_(Lnet/minecraft/resources/ResourceLocation;IIIIIFFFF)V"),
+            "JournalPanelRenderMixin" to mapOf("render" to "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
+                "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;renderLabels(Lnet/minecraft/client/gui/GuiGraphics;II)V" to "Lnet/minecraft/client/gui/screens/inventory/AbstractContainerScreen;m_280003_(Lnet/minecraft/client/gui/GuiGraphics;II)V"),
             "NativeCuriosRecipeBookMixin" to mapOf(
-                "init" to "m_7856_", "containerTick" to "m_181908_", "render" to "m_88315_",
-                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;toggleVisibility()V" to "m_100384_",
-                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;init(IILnet/minecraft/client/Minecraft;ZLnet/minecraft/world/inventory/RecipeBookMenu;)V" to "m_100309_"),
-            "JournalListBackgroundMixin" to mapOf("render" to "m_88315_",
-                "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "m_280246_"),
-            "JournalContainerRenderMixin" to mapOf("render" to "m_109093_"),
-            "JournalButtonTextMixin" to mapOf("renderString" to "m_280139_"),
-            "PauseScreenModeAccessor" to mapOf("showPauseMenu" to "f_96306_"),
+                "init" to "m_7856_()V", "containerTick" to "m_181908_()V", "render" to "m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
+                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;tick()V" to "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;m_100386_()V",
+                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;toggleVisibility()V" to "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;m_100384_()V",
+                "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;init(IILnet/minecraft/client/Minecraft;ZLnet/minecraft/world/inventory/RecipeBookMenu;)V" to "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;m_100309_(IILnet/minecraft/client/Minecraft;ZLnet/minecraft/world/inventory/RecipeBookMenu;)V"),
+            "JournalListBackgroundMixin" to mapOf("render" to "Lnet/minecraft/client/gui/components/AbstractSelectionList;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
+                "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "Lnet/minecraft/client/gui/GuiGraphics;m_280246_(FFFF)V"),
+            "JournalContainerRenderMixin" to mapOf("render" to "Lnet/minecraft/client/renderer/GameRenderer;m_109093_(FJZ)V"),
+            "JournalButtonTextMixin" to mapOf("renderString" to "Lnet/minecraft/client/gui/components/AbstractButton;m_280139_(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;I)V"),
+            "PauseScreenModeAccessor" to mapOf("showPauseMenu" to "f_96306_:Z"),
             "NativeCuriosPolymorphMixin" to mapOf(
-                "Lnet/minecraft/world/item/crafting/RecipeManager;getRecipeFor(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/Container;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;" to "m_44015_"),
-            "NativeRecipeBookVisibilityAccess" to mapOf("setVisible" to "m_100369_", "xOffset" to "f_100276_", "width" to "f_100277_"),
-            "CreateWorldTabButtonMixin" to mapOf("renderWidget" to "m_87963_"),
-            "CreateWorldTabBarMixin" to mapOf("render" to "m_88315_"),
-            "JournalDirtBackgroundMixin" to mapOf("renderDirtBackground" to "m_280039_",
-                "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "m_280246_")
+                "Lnet/minecraft/world/item/crafting/RecipeManager;getRecipeFor(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/Container;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;" to "Lnet/minecraft/world/item/crafting/RecipeManager;m_44015_(Lnet/minecraft/world/item/crafting/RecipeType;Lnet/minecraft/world/Container;Lnet/minecraft/world/level/Level;)Ljava/util/Optional;"),
+            "NativeRecipeBookVisibilityAccess" to mapOf("visible" to "f_170041_:Z", "xOffset" to "f_100276_:I", "width" to "f_100277_:I"),
+            "CreateWorldTabButtonMixin" to mapOf("renderWidget" to "Lnet/minecraft/client/gui/components/TabButton;m_87963_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"),
+            "CreateWorldTabBarMixin" to mapOf("render" to "Lnet/minecraft/client/gui/components/tabs/TabNavigationBar;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V"),
+            "JournalDirtBackgroundMixin" to mapOf("renderDirtBackground" to "Lnet/minecraft/client/gui/screens/Screen;m_280039_(Lnet/minecraft/client/gui/GuiGraphics;)V",
+                "Lnet/minecraft/client/gui/GuiGraphics;setColor(FFFF)V" to "Lnet/minecraft/client/gui/GuiGraphics;m_280246_(FFFF)V")
         )
         val namespace = "com.goodcontent.statusjournal.mixin"
         ZipFile(runtimeJar.get().asFile).use { zip ->
@@ -150,13 +190,24 @@ val verifyRuntimeRefmap by tasks.registering {
             val config = json("status_journal.mixins.json")
             check(config["required"] == true && config["package"] == namespace
                     && config["refmap"] == "status_journal.refmap.json") { "Invalid runtime mixin/refmap metadata" }
-            val registered = listOf("mixins", "client", "server").flatMap { (config[it] as? List<*>) ?: emptyList<Any>() }
+            val common = setOf("NativeCuriosPolymorphMixin")
+            fun requireSide(side: String, names: Set<String>): List<*> {
+                val actual = if (config.containsKey(side)) config[side] as? List<*> ?: error("Malformed mixin side $side") else emptyList<Any>()
+                check(actual.size == names.size && actual.toSet() == names) { "Wrong $side mixin set: $actual (expected $names)" }
+                return actual
+            }
+            val registered = requireSide("mixins", common) + requireSide("client", expected.keys - common) + requireSide("server", emptySet())
             check(registered.size == registered.toSet().size && registered.toSet() == expected.keys) {
                 "Registered mixins must all be covered by the runtime refmap contract: $registered"
             }
             val manifest = zip.getEntry("META-INF/MANIFEST.MF") ?: throw GradleException("Runtime manifest is missing")
             val configs = zip.getInputStream(manifest).use { JarManifest(it) }.mainAttributes.getValue("MixinConfigs")
             check(configs?.split(',')?.map(String::trim)?.contains("status_journal.mixins.json") == true)
+            val mapEntry = zip.getEntry("status_journal.refmap.json") ?: error("Missing Journal runtime refmap")
+            check(zip.entries().asSequence().count { it.name == mapEntry.name } == 1 &&
+                    zip.getInputStream(mapEntry).use { it.readBytes() }.contentEquals(generatedRefmap.get().asFile.readBytes())) {
+                "Runtime Journal refmap differs from the authoritative processor output"
+            }
             val refmap = json("status_journal.refmap.json")
             val data = refmap["data"] as? Map<*, *> ?: throw GradleException("Runtime refmap has no environments")
             val prefix = namespace.replace('.', '/') + "/"
@@ -168,44 +219,71 @@ val verifyRuntimeRefmap by tasks.registering {
                     check(zip.getEntry(prefix + name + ".class") != null) { "Registered runtime mixin $name is missing" }
                     val mappings = types[prefix + name] as? Map<*, *> ?: throw GradleException("Missing $name mappings")
                     check(mappings.keys == selectors.keys) { "Incomplete/stale $name reference selectors: $mappings" }
-                    selectors.forEach { (selector, alias) ->
+                    selectors.forEach { (selector, exactReference) ->
                         val mapped = mappings[selector] as? String ?: throw GradleException("Missing $name.$selector")
-                        val reference = if (mapped.startsWith("L")) mapped.substringAfter(';') else mapped
-                        val member = reference.substringBefore('(').substringBefore(':')
-                        check(member == alias) { "Incorrect production alias for $name.$selector: $mapped" }
-                        if ('(' in selector) check(mapped.substringAfter('(') == selector.substringAfter('(')) {
-                            "Incorrect production descriptor for $name.$selector: $mapped"
-                        }
+                        check(mapped == exactReference) { "Incorrect production reference for $name.$selector: $mapped (expected $exactReference)" }
                     }
                 }
             }
         }
     }
 }
-val stageRuntimeJar by tasks.registering(Copy::class){
-    dependsOn(verifyRuntimeRefmap);from(layout.buildDirectory.file("reobfJar/output.jar"));into(layout.buildDirectory.dir("libs"));rename{"inventory-and-status-journal-0.1.0.jar"}
+fun Task.stageArchive(source: Provider<RegularFile>, destination: Provider<RegularFile>) {
+    inputs.file(source)
+    outputs.file(destination)
+    doLast {
+        val target = destination.get().asFile.toPath()
+        Files.createDirectories(target.parent)
+        val temporary = Files.createTempFile(target.parent, ".journal-runtime-", ".part")
+        try {
+            Files.copy(source.get().asFile.toPath(), temporary, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(temporary) }
+    }
 }
+val intermediateJar = tasks.named<Jar>("jar")
+val stageRuntimeJar by tasks.registering {
+    dependsOn(verifyRuntimeRefmap, verifyNativeBoundary)
+    stageArchive(layout.buildDirectory.file("reobfJar/output.jar"),
+        layout.buildDirectory.dir("libs").flatMap { dir -> intermediateJar.get().archiveFileName.map { dir.file(it) } })
+}
+val packLifecycleInput = providers.gradleProperty("packLifecycleSource").map { file(it) }
 tasks.named<Test>("test") {
-    useJUnitPlatform(); dependsOn(tasks.named("reobfJar"))
+    useJUnitPlatform { excludeTags("pack-runtime-contract") }; dependsOn(tasks.named("reobfJar"))
     inputs.files(emiNative, curiosNative)
+    inputs.files(layout.buildDirectory.file("reobfJar/output.jar"), layout.projectDirectory.file("build.gradle.kts"))
     doFirst {
         systemProperty("journal.emi.native", emiNative.singleFile.absolutePath)
         systemProperty("journal.curios.native", curiosNative.singleFile.absolutePath)
     }
 }
+val verifyPackLifecycleContract by tasks.registering(Test::class) {
+    description = "Runs the opt-in source contract against an explicitly identified pack checkout."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("pack-runtime-contract") }
+    inputs.files(packLifecycleInput)
+    doFirst {
+        val source = packLifecycleInput.orNull ?: error("Supply -PpackLifecycleSource=/absolute/path/to/SessionLifecycle.kt")
+        check(source.isFile) { "Missing maintained pack lifecycle source: $source" }
+        systemProperty("journal.pack.lifecycleSource", source.absolutePath)
+    }
+}
 val journalReviewSupportJar by tasks.registering(Jar::class) {
     dependsOn(tasks.named(journalReview.classesTaskName))
     archiveFileName.set("journal-review-support.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("review-support"))
+    destinationDirectory.set(layout.buildDirectory.dir("review-support-dev"))
     from(journalReview.output)
 }
 reobf { create("journalReviewSupportJar") }
-tasks.register<Copy>("stageJournalReviewSupport") {
+tasks.register("stageJournalReviewSupport") {
     dependsOn(tasks.named("reobfJournalReviewSupportJar"))
-    from(layout.buildDirectory.file("reobfJournalReviewSupportJar/output.jar"))
-    into(layout.buildDirectory.dir("review-support"))
-    rename { "journal-review-support.jar" }
+    stageArchive(layout.buildDirectory.file("reobfJournalReviewSupportJar/output.jar"),
+        layout.buildDirectory.file("review-support/journal-review-support.jar"))
 }
 tasks.register("verifyFast"){dependsOn(tasks.named("compileJava"),tasks.named("processResources"))}
-tasks.register("verifyFull"){dependsOn(tasks.named("verifyFast"),tasks.named("test"),verifyNativeBoundary,verifyRuntimeRefmap)}
+tasks.register("verifyFull"){
+    dependsOn(tasks.named("verifyFast"), tasks.named("test"), verifyNativeBoundary, verifyRuntimeRefmap)
+    if (packLifecycleInput.isPresent) dependsOn(verifyPackLifecycleContract)
+}
 tasks.withType<JavaCompile>().configureEach{options.release.set(17)}

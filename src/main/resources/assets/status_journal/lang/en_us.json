@@ -9,7 +9,13 @@
   "journal.status_journal.arm_penalty": "Attack damage, entity reach and block reach: −%s",
   "journal.status_journal.geometry_penalty": "Epic Fight attack geometry: −%s",
   "journal.status_journal.death_probability": "Death’s Door fatality chance: %s",
+  "journal.status_journal.injury_risk_preview": "Injury contribution to Door risk: %s",
   "journal.status_journal.treatment_seconds": "Treatment per maim: %ss",
   "journal.status_journal.effects_no_room": "Effects need more GUI space (hover)",
+  "journal.status_journal.effect_pages": "Effects %s/%s (scroll)",
+  "journal.status_journal.layout_unavailable": "Journal needs more GUI space (hover)",
+  "journal.status_journal.layout_unavailable_effects": "Journal needs more GUI space · hover for effects",
+  "journal.status_journal.layout_size": "Journal requires %s × %s (current %s × %s).",
+  "journal.status_journal.layout_native_available": "Native inventory remains available.",
   "message.status_journal.native_inventory_pending": "Waiting for the server inventory response…"
 }

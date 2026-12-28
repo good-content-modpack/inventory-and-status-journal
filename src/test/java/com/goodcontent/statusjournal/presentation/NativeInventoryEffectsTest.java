@@ -18,7 +18,8 @@ class NativeInventoryEffectsTest {
         assertTrue(start >= 0);
         String handler = source.substring(start, source.indexOf("\n    }", start));
         assertTrue(handler.contains("ScreenEvent.RenderInventoryMobEffects event"));
-        assertTrue(handler.contains("if(owned(event.getScreen()))event.setCanceled(true);"));
+        assertTrue(handler.contains("owned(screen) && (noticeBox(screen).height() > 0 || effects(screen).layout().box().height() > 0)"));
+        assertTrue(handler.contains("event.setCanceled(true)"));
         assertFalse(handler.contains("showRecord("));
         assertFalse(handler.contains("enabled"));
         assertFalse(handler.contains("getPlayer"));

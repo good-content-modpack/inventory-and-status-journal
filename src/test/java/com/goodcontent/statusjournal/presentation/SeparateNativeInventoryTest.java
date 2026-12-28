@@ -99,22 +99,23 @@ class SeparateNativeInventoryTest {
         assertTrue(bridge.contains("shift = At.Shift.AFTER, remap = true"));
         assertTrue(bridge.contains("journal$closeBeforePlacement"));
         assertTrue(bridge.contains("journal$blockBookOpening"));
-        assertTrue(bridge.contains("method = \"containerTick\""));
+        assertTrue(bridge.contains("method = \"containerTick\"") && bridge.contains("RecipeBookComponent;tick()V"));
         assertTrue(bridge.contains("method = \"render\""));
-        assertTrue(bridge.contains("screen.init(Minecraft.getInstance(), screen.width, screen.height)"));
-        for (String forbidden : List.of("personalScope", "EmiConfig", "sendToServer", "new RecipeBookComponent", "book.toggleVisibility()"))
+        assertTrue(bridge.contains("value = \"NEW\"") && bridge.contains("require = 1, allow = 1"));
+        assertTrue(bridge.contains("hideNativeButton(new ImageButton("));
+        for (String forbidden : List.of("personalScope", "EmiConfig", "sendToServer", "new RecipeBookComponent",
+                "book.toggleVisibility()", "screen.init(", "book.tick()", "book.setVisible("))
             assertFalse(bridge.contains(forbidden), forbidden);
         String scope = source("NativeCuriosRecipeBook.java");
-        assertTrue(scope.contains("if (!book.isVisible()) return false"));
-        assertTrue(scope.contains("journal$setVisible(false)"));
+        assertTrue(scope.contains("journal$setLocalVisible(false)"));
         assertTrue(scope.contains("button.visible = false") && scope.contains("button.active = false"));
-        assertTrue(scope.contains("name.equals(\"top.theillusivec4.curios.client.gui.CuriosScreen\")"));
-        assertTrue(scope.contains("name.equals(\"top.theillusivec4.curios.client.gui.CuriosScreenV2\")"));
-        assertTrue(scope.contains("button.getX() == nativeScreen.getGuiLeft() + 104"));
-        assertFalse(scope.contains("new ImageButton"));
+        assertFalse(scope.contains("screen.children()"));
+        assertFalse(scope.contains("getGuiLeft()"));
         assertFalse(scope.contains("NativeEquipmentSchema"));
-        assertTrue(source("JournalClient.java").contains("priority=EventPriority.LOWEST"));
-        assertTrue(source("mixin/NativeRecipeBookVisibilityAccess.java").contains("@Invoker(\"setVisible\")"));
+        assertFalse(source("JournalClient.java").contains("suppressNativeButton(event"));
+        String access = source("mixin/NativeRecipeBookVisibilityAccess.java");
+        assertTrue(access.contains("@Accessor(\"visible\") void journal$setLocalVisible"));
+        assertFalse(access.contains("@Invoker(\"setVisible\")"));
     }
 
     @Test void modalNativeBookKeepsForegroundAndFallbackPanelRendering() throws Exception {

@@ -51,8 +51,13 @@ class EmiFavoritesNativeContractTest {
         assertTrue(source.contains("screen.width != width"));
         assertTrue(source.contains("handled.getXSize() != nativeWidth"));
         assertTrue(source.contains("!base.bounds().equals(nativeBounds)"));
-        assertTrue(source.contains("!currentExclusions.equals(exclusions)"));
-        assertTrue(source.contains("exclusions = List.copyOf(currentExclusions)"));
+        int active = source.indexOf("if (savedPages != null &&");
+        int checked = source.indexOf("!EmiExclusionAreas.getExclusion(base).equals(exclusions)");
+        int fits = source.indexOf("if (NativeFavoritesCapacity.concurrentFits(panel.space.pageSize, favoriteCapacity)) return;");
+        int captured = source.indexOf("exclusions = List.copyOf(EmiExclusionAreas.getExclusion(base))");
+        assertTrue(active >= 0 && checked > active && fits > checked && captured > fits,
+                "Native exclusions are only queried when validating or capturing the fallback");
+        assertFalse(source.substring(0, active).contains("getExclusion(base)"));
         assertTrue(source.contains("p.type != SidebarType.FAVORITES"));
         assertTrue(source.contains("new SidebarPages.SidebarPage(SidebarType.FAVORITES)"));
         assertTrue(source.contains("EmiConfig.rightSidebarPages.pages = savedPages"));

@@ -5,6 +5,7 @@ import com.goodcontent.statusjournal.presentation.ContainerThemeContext;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,13 +22,16 @@ public abstract class JournalGuiTextureMixin {
     // Float-coordinate overload is added by Forge, not a mapped vanilla method.
     @ModifyVariable(method="drawString(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;FFIZ)I",at=@At("HEAD"),argsOnly=true,ordinal=0,remap=false)
     private int journal$label(int color,net.minecraft.client.gui.Font font,net.minecraft.util.FormattedCharSequence text,float x,float y,int original,boolean shadow){
-        var graphics=(GuiGraphics)(Object)this;var translation=graphics.pose().last().pose().getTranslation(new org.joml.Vector3f());
-        return ContainerThemeContext.labelColor(color,x+translation.x,y+translation.y);
+        return journal$colorAt(color, x, y);
     }
     @ModifyVariable(method="drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;FFIZ)I",at=@At("HEAD"),argsOnly=true,ordinal=0,remap=false)
     private int journal$stringLabel(int color,net.minecraft.client.gui.Font font,String text,float x,float y,int original,boolean shadow){
-        var graphics=(GuiGraphics)(Object)this;var translation=graphics.pose().last().pose().getTranslation(new org.joml.Vector3f());
-        return ContainerThemeContext.labelColor(color,x+translation.x,y+translation.y);
+        return journal$colorAt(color, x, y);
+    }
+    @Unique private int journal$colorAt(int color, float x, float y) {
+        if (!ContainerThemeContext.active()) return color;
+        var graphics = (GuiGraphics) (Object) this;
+        return ContainerThemeContext.transformedLabelColor(color, x, y, graphics.pose().last().pose());
     }
     @Inject(method="renderTooltipInternal",at=@At("HEAD"))
     private void journal$tooltipBegin(CallbackInfo callback){ContainerThemeContext.tooltipBegin();}

@@ -103,15 +103,14 @@ public final class JournalClient {
         }
         return JournalEffects.snapshot(screen, snapshot(screen));
     }
-    private record Layout(int x,int y,int width,int height,int centerX,int centerWidth,int emiX,int emiWidth) {
+    private record Layout(int x,int y,int width,int height,int centerX,int centerWidth,int emiX,int emiWidth,boolean narrow) {
         static Layout forScreen(Screen screen) {
             var panels = snapshot(screen); var record = panels.record(); var emi = panels.emi();
             int left = record.right() + 8, right = emi.x() - 8;
-            return new Layout(record.x(), record.y(), record.width(), record.height(), left, right-left, emi.x(), emi.width());
+            return new Layout(record.x(), record.y(), record.width(), record.height(), left, right-left, emi.x(), emi.width(), panels.narrow());
         }
         int contentX(){return x+12;}
         int innerWidth(){return width-24;}
-        boolean narrow(){return width < 260;}
         JournalPanelLayout.Box viewport(){return JournalPanelLayout.recordViewport(new JournalPanelLayout.Box(x,y,width,height));}
     }
     private JournalClient(){}
@@ -136,11 +135,9 @@ public final class JournalClient {
     public static void suppressNativeInventoryEffects(ScreenEvent.RenderInventoryMobEffects event){
         // Journal owns personal-inventory effects presentation, including compact icons/tooltips.
         // Do not touch active effects, HUD icons, or separate backpack/foreign screens.
-        if(owned(event.getScreen()))event.setCanceled(true);
-    }
-    @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void suppressNativeBookButton(ScreenEvent.Init.Post event){
-        NativeCuriosRecipeBook.suppressNativeButton(event.getScreen());
+        var screen = event.getScreen();
+        if (owned(screen) && (noticeBox(screen).height() > 0 || effects(screen).layout().box().height() > 0))
+            event.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void init(ScreenEvent.Init.Post event){
@@ -218,35 +215,42 @@ public final class JournalClient {
                 }
             }
         }
-        if (owned(event.getScreen()) && snapshot(event.getScreen()).supported()) {
+        if (owned(event.getScreen()) && noticeBox(event.getScreen()).height() == 0) {
             var nativeScreen = (AbstractContainerScreen<?>)event.getScreen();
             if (nativeScreen.getMenu().getCarried().isEmpty())
                 JournalEffects.tooltip(event.getGuiGraphics(), effects(event.getScreen()), event.getMouseX(), event.getMouseY());
         }
     }
-    private static void renderUnsupportedNotice(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
-        if (!owned(screen)) return;
-        var layout = snapshot(screen);
-        if (layout.supported()) return;
+    private static JournalPanelLayout.Box noticeBox(Screen screen) {
+        if (!owned(screen) || snapshot(screen).supported()) return new JournalPanelLayout.Box(0, 0, 0, 0);
         var font = Minecraft.getInstance().font;
-        String message = screen.getTitle().getString() + " (" + screen.getClass().getSimpleName()
-            + "): Journal panels require GUI " + layout.minimumWidth() + "x" + layout.minimumHeight()
-            + "; current " + screen.width + "x" + screen.height + ". Native inventory remains available.";
-        var effectView = effects(screen);
-        if (!effectView.effects().isEmpty()) message += " Effects: hover this notice for details.";
-        int width = Math.max(1, screen.width - 32);
-        var lines = font.split(Component.literal(message), width - 12);
-        int height = lines.size() * font.lineHeight + 12;
+        return JournalNoticeLayout.fit(screen.width, JournalEffects.occupiedTop(screen, 16, screen.width - 16), font.lineHeight);
+    }
+    private static List<Component> noticeDetails(Screen screen) {
+        var layout = snapshot(screen);
+        return List.of(screen.getTitle(), Component.literal(screen.getClass().getSimpleName()),
+                Component.translatable("journal.status_journal.layout_size",
+                layout.minimumWidth(), layout.minimumHeight(), screen.width, screen.height),
+                Component.translatable("journal.status_journal.layout_native_available"));
+    }
+    private static boolean effectOrNoticeAt(Screen screen, double x, double y) {
+        var notice = noticeBox(screen);
+        return notice.height() > 0 ? notice.contains(x, y) : JournalEffects.contains(effects(screen), x, y);
+    }
+    private static void renderUnsupportedNotice(Screen screen, GuiGraphics graphics, int mouseX, int mouseY) {
+        var box = noticeBox(screen);
+        if (box.height() == 0) return;
+        var font = Minecraft.getInstance().font;
+        var view = effects(screen);
+        String title = Component.translatable(view.effects().isEmpty() ? "journal.status_journal.layout_unavailable"
+                : "journal.status_journal.layout_unavailable_effects").getString();
         graphics.pose().pushPose();
         try {
-            // Foreground diagnostic, not chat hidden beneath the native menu.
             graphics.pose().translate(0, 0, 600);
-            panel(graphics, 16, 8, width, height);
-            for (int i = 0; i < lines.size(); i++)
-                graphics.drawString(font, lines.get(i), 22, 14 + i * font.lineHeight, INK, false);
-            if (mouseX >= 16 && mouseX < 16 + width && mouseY >= 8 && mouseY < 8 + height
-                    && ((AbstractContainerScreen<?>)screen).getMenu().getCarried().isEmpty())
-                JournalEffects.tooltipAll(graphics, effectView, mouseX, mouseY);
+            panel(graphics, box.x(), box.y(), box.width(), box.height());
+            graphics.drawString(font, font.plainSubstrByWidth(title, box.width()-12), box.x()+6, box.y()+3, INK, false);
+            if (box.contains(mouseX, mouseY) && ((AbstractContainerScreen<?>)screen).getMenu().getCarried().isEmpty())
+                JournalEffects.tooltipAll(graphics, view, mouseX, mouseY, noticeDetails(screen));
         } finally { graphics.pose().popPose(); }
     }
     public static void renderPersistentPanels(Screen screen,GuiGraphics graphics){
@@ -254,7 +258,7 @@ public final class JournalClient {
         warnFit(screen);
         var frame = FRAME.get();
         if (frame == null || frame.screen != screen || !frame.effectsDrawn) {
-            JournalEffects.draw(graphics, screen, effects(screen));
+            if (noticeBox(screen).height() == 0) JournalEffects.draw(graphics, screen, effects(screen));
             if (frame != null && frame.screen == screen) frame.effectsDrawn = true;
         }
         if (!showRecord(screen)) return;
@@ -312,9 +316,14 @@ public final class JournalClient {
         g.drawString(mc.font, label, a.x() + (a.width() - mc.font.width(label)) / 2,
             a.y() + 5, a.enabled() ? INK : MUTED, false);
     }
-    private static void allocate(ClientStatDef def) {
+    private static boolean canAllocate(ClientStatDef def) {
         var stats = ClientCache.INSTANCE.getStats();
-        if (stats.getUnspent() <= 0 || (def.getMaxPoints() >= 0 && stats.getAllocations().getOrDefault(def.getId(), 0) >= def.getMaxPoints())) return;
+        return stats.getManualBasis() != null && stats.getUnspent() > 0
+                && (def.getMaxPoints() < 0 || stats.getAllocations().getOrDefault(def.getId(), 0) < def.getMaxPoints());
+    }
+    private static void allocate(ClientStatDef def) {
+        if (!canAllocate(def)) return;
+        var stats = ClientCache.INSTANCE.getStats();
         var basis = stats.getManualBasis();
         if (basis == null) return;
         Map<String, Integer> requested = new HashMap<>(stats.getAllocations());
@@ -386,7 +395,7 @@ public final class JournalClient {
             enabled ? INK : MUTED, false);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void click(ScreenEvent.MouseButtonPressed.Pre e){
-        if (owned(e.getScreen()) && JournalEffects.contains(effects(e.getScreen()), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
+        if (owned(e.getScreen()) && effectOrNoticeAt(e.getScreen(), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
         if(!showRecord(e.getScreen()))return;
         if(snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())) { e.setCanceled(true); return; }
         if(!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()))return;
@@ -398,23 +407,31 @@ public final class JournalClient {
         var defs=ClientCache.INSTANCE.getDefs();
         var record = geometry(l);
         for(int i=0;i<Math.min(8,defs.size());i++) {
-            int bx=statX(l,record,i), by=l.y()+record.statY(i);
-            if(e.getMouseX()>=bx && e.getMouseX()<bx+27 && y>=by && y<by+12){allocate(defs.get(i));e.setCanceled(true);return;}
+            var row = record.statBox(l.contentX(), l.y(), l.innerWidth(), i);
+            if (row.contains(e.getMouseX(), y)) { allocate(defs.get(i)); return; }
         }
         for(Action a:actions(l))if(a.contains(e.getMouseX(),y)){if(a.enabled())a.run().run();e.setCanceled(true);return;}
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void scroll(ScreenEvent.MouseScrolled.Pre e){
-        if (owned(e.getScreen()) && JournalEffects.scroll(effects(e.getScreen()), e.getMouseX(), e.getMouseY(), e.getScrollDelta())) { e.setCanceled(true); return; }
+        var screen = e.getScreen();
+        if (owned(screen)) {
+            var notice = noticeBox(screen);
+            boolean moved = notice.height() > 0
+                    ? notice.contains(e.getMouseX(), e.getMouseY()) && ((AbstractContainerScreen<?>)screen).getMenu().getCarried().isEmpty()
+                        && JournalEffects.scrollAll(effects(screen), noticeDetails(screen).size(), e.getScrollDelta())
+                    : JournalEffects.scroll(effects(screen), e.getMouseX(), e.getMouseY(), e.getScrollDelta());
+            if (moved) { e.setCanceled(true); return; }
+        }
         if(!showRecord(e.getScreen())||!panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY())) return;
         Layout l=Layout.forScreen(e.getScreen());int max=Math.max(0,recordContentHeight(Minecraft.getInstance(),l)-l.height());
         recordScroll=Math.max(0,Math.min(max,recordScroll-(int)Math.signum(e.getScrollDelta())*28));e.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void release(ScreenEvent.MouseButtonReleased.Pre e){
-        if (owned(e.getScreen()) && JournalEffects.contains(effects(e.getScreen()), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
+        if (owned(e.getScreen()) && effectOrNoticeAt(e.getScreen(), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
         if(showRecord(e.getScreen()) && (panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()) || snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())))e.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public static void drag(ScreenEvent.MouseDragged.Pre e){
-        if (owned(e.getScreen()) && JournalEffects.contains(effects(e.getScreen()), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
+        if (owned(e.getScreen()) && effectOrNoticeAt(e.getScreen(), e.getMouseX(), e.getMouseY())) { e.setCanceled(true); return; }
         if(showRecord(e.getScreen()) && (panelBounds(e.getScreen()).contains(e.getMouseX(),e.getMouseY()) || snapshot(e.getScreen()).emi().contains(e.getMouseX(),e.getMouseY())))e.setCanceled(true);
     }
     private static void panel(GuiGraphics g,int x,int y,int w,int h){g.fill(x,y,x+w,y+h,PAPER);g.fill(x,y,x+w,y+2,RULE);g.fill(x,y+h-2,x+w,y+h,RULE);g.fill(x,y,x+2,y+h,RULE);g.fill(x+w-2,y,x+w,y+h,RULE);}
@@ -476,20 +493,22 @@ public final class JournalClient {
         return geometry(l).contentHeight(nutritionCount(mc));
     }
     private static int nutritionCount(Minecraft mc) { return DietPresentation.groups(mc.player).map(List::size).orElse(8); }
-    private static int statX(Layout l, RecordGeometry record, int i) {
-        return l.contentX() + i % record.columns() * (l.innerWidth() / record.columns());
-    }
     private static void renderStats(GuiGraphics g, Minecraft mc, Layout l) {
         var stats = ClientCache.INSTANCE.getStats();
         var defs = ClientCache.INSTANCE.getDefs();
+        var record = geometry(l);
         for (int i = 0; i < Math.min(8, defs.size()); i++) {
             var def = defs.get(i);
-            var record = geometry(l);
-            int x = statX(l,record,i), y = l.y() + record.statY(i);
+            var row = record.statBox(l.contentX(), l.y(), l.innerWidth(), i);
+            int x = row.x(), y = row.y();
+            if (canAllocate(def)) {
+                g.fill(x, y, row.right(), y + row.height(), FIELD);
+                g.drawString(mc.font, "+", row.right() - 7, y + 1, INK, false);
+            }
             String name = Component.translatable(def.getNameKey()).getString();
             int points = stats.getAllocations().getOrDefault(def.getId(), 0);
             int color = readableBadgeColor(def.getColor());
-            int halfWidth = l.innerWidth() / record.columns();
+            int halfWidth = row.width();
             g.fill(x, y + 2, x + 5, y + 8, color);
             String value = Integer.toString(points);
             narrowText(g,mc,name,x+9,y+1,Math.max(1,halfWidth-20-mc.font.width(value)),INK);
@@ -528,9 +547,10 @@ public final class JournalClient {
             g.fill(barX, barY, barX + barWidth, barY + 4, JournalPalette.BACKGROUND);
             g.fill(barX, barY, barX + Math.round(barWidth * Math.max(0, Math.min(1, group.value()))), barY + 4, fillColor);
             for (float threshold : nutritionThresholds(aspect)) {
-                int marker = barX + Math.round(barWidth * threshold);
-                g.fill(marker - 1, barY - 3, marker + 2, barY + 7, RULE);
-                g.fill(marker, barY - 2, marker + 1, barY + 6, group.value() >= threshold ? INK : FIELD);
+                var marker = RecordGeometry.nutritionMarker(barX, barY, barWidth, threshold);
+                g.fill(marker.x(), marker.y(), marker.right(), marker.y() + marker.height(), RULE);
+                g.fill(marker.x() + 1, marker.y() + 1, marker.right() - 1, marker.y() + marker.height() - 1,
+                        group.value() >= threshold ? INK : FIELD);
             }
         }
     }
@@ -549,12 +569,10 @@ public final class JournalClient {
             if (mouseY < l.y() + 3 || mouseY >= l.y() + l.height() - 3) return;
             float[] thresholds = nutritionThresholds(aspect);
             for (float threshold : thresholds) {
-                int marker = barX + Math.round(barWidth * threshold);
-                if (Math.abs(mouseX - marker) > 4) continue;
-                String effect = aspect == null ? "Unsupported nutrition effect" : state == null ? "Effects syncing..." : DietBenefits.current(aspect, state);
-                if (aspect != null && state != null) for (var tier : DietBenefits.guide(aspect, state)) {
-                    if (Float.compare(tier.value(), threshold) == 0) { effect = tier.effect(); break; }
-                }
+                int barY = y + (rowHeight - 4) / 2;
+                if (!RecordGeometry.nutritionMarker(barX, barY, barWidth, threshold).contains(mouseX, mouseY)) continue;
+                String effect = aspect == null ? "Unsupported nutrition effect" : state == null ? "Effects syncing..."
+                        : NutritionMarkerTooltip.forTier(threshold, DietBenefits.guide(aspect, state), tier -> tier.value(), tier -> tier.effect());
                 g.renderComponentTooltip(mc.font, List.of(Component.literal(group.name().getString() + " / " + Math.round(threshold * 100) + "%"),
                     Component.literal(effect)), mouseX, mouseY);
                 return;

@@ -13,7 +13,7 @@ final class JournalInjuries {
     static JournalInjuryPenalties penalties(BodyView body) {
         return JournalInjuryPenalties.supplied(body.region(Region.TORSO).reduction(),
             body.region(Region.LEFT_LEG).reduction(), body.region(Region.RIGHT_LEG).reduction(),
-            body.region(Region.LEFT_ARM).reduction(), body.probability(), body.treatmentSeconds());
+            body.region(Region.LEFT_ARM).reduction(), body.atDoor() ? body.probability() : 0, body.treatmentSeconds());
     }
     static List<Component> lines(BodyView body, boolean epicFight) {
         List<Component> lines = new ArrayList<>();
@@ -30,7 +30,8 @@ final class JournalInjuries {
         lines.add(text("movement_penalty", percent(p.movement())));
         lines.add(text("arm_penalty", percent(p.arms())));
         if (epicFight) lines.add(text("geometry_penalty", percent(p.arms())));
-        lines.add(text("death_probability", percent(p.deathProbability())));
+        lines.add(body.atDoor() ? text("death_probability", percent(p.deathProbability()))
+                : text("injury_risk_preview", percent(body.probability())));
         lines.add(text("treatment_seconds", String.format(Locale.ROOT, "%.1f", p.seconds())));
         return List.copyOf(lines);
     }

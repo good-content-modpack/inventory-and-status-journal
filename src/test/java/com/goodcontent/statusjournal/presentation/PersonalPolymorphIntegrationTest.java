@@ -1,5 +1,6 @@
 package com.goodcontent.statusjournal.presentation;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,10 +61,12 @@ class PersonalPolymorphIntegrationTest {
             assertTrue(refmap.contains("RecipeManager;m_44015_"), "Native recipe-lookup injection must be production mapped");
         }
     }
-    @Test void sharedRuntimeContractRetainsMaintainedSmokeLifecycle() throws Exception {
+    @Test @Tag("pack-runtime-contract") void sharedRuntimeContractRetainsMaintainedSmokeLifecycle() throws Exception {
         // The pack deliberately retired InteractionRuntimeTest and its paired inventory campaign.
         // Smoke verifies lifecycle only; it does not qualify those eight native inventory paths.
-        Path contract = Path.of("../../good-content-modpack/src/main/kotlin/com/goodcontent/tests/SessionLifecycle.kt");
+        String input = System.getProperty("journal.pack.lifecycleSource");
+        assertNotNull(input, "Run verifyPackLifecycleContract with an explicit pack lifecycle source");
+        Path contract = Path.of(input);
         String runtime = Files.readString(contract);
         String[] stages = {"driver.startServer()", "driver.awaitServerReady()", "driver.connectClient()",
                 "driver.awaitClientJoined()", "driver.heartbeat()"};

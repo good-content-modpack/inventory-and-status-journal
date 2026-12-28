@@ -29,10 +29,9 @@ final class NativeFavoritesLayout {
         if (handled == null || EmiScreenManager.isDisabled()) { restore(); return; }
         var base = EmiScreenBase.getCurrent();
         if (base.isEmpty()) { restore(); return; }
-        var currentExclusions = EmiExclusionAreas.getExclusion(base);
         if (savedPages != null && (screen != fallbackScreen || screen.width != width || screen.height != height
                 || handled.getXSize() != nativeWidth || handled.getYSize() != nativeHeight
-                || !base.bounds().equals(nativeBounds) || !currentExclusions.equals(exclusions))) restore();
+                || !base.bounds().equals(nativeBounds) || !EmiExclusionAreas.getExclusion(base).equals(exclusions))) restore();
         if (savedPages != null) return; // Keep a stable fallback until native geometry changes.
         boolean favorites = EmiConfig.rightSidebarSubpanels.subpanels.stream().anyMatch(p -> p.type == SidebarType.FAVORITES);
         if (!favorites) return; // Respect configurations without a Favorites subpanel.
@@ -45,7 +44,7 @@ final class NativeFavoritesLayout {
         savedSubpanels = new ArrayList<>(EmiConfig.rightSidebarSubpanels.subpanels);
         fallbackScreen = screen; width = screen.width; height = screen.height;
         nativeWidth = handled.getXSize(); nativeHeight = handled.getYSize();
-        nativeBounds = base.bounds(); exclusions = List.copyOf(currentExclusions);
+        nativeBounds = base.bounds(); exclusions = List.copyOf(EmiExclusionAreas.getExclusion(base));
         EmiConfig.rightSidebarSubpanels.subpanels = new ArrayList<>(savedSubpanels.stream()
                 .filter(p -> p.type != SidebarType.FAVORITES).toList());
         EmiConfig.rightSidebarPages.pages = new ArrayList<>(savedPages);

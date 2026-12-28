@@ -1,12 +1,12 @@
 package com.goodcontent.statusjournal.mixin;
 
 import com.goodcontent.statusjournal.NativeCuriosRecipeBook;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
+import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -17,37 +17,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class NativeCuriosRecipeBookMixin {
     @Inject(method = "init", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;init(IILnet/minecraft/client/Minecraft;ZLnet/minecraft/world/inventory/RecipeBookMenu;)V", shift = At.Shift.AFTER, remap = true), remap = true, require = 1, allow = 1)
     private void journal$closeBeforePlacement(CallbackInfo ci) {
-        NativeCuriosRecipeBook.closeIfVisible(((RecipeUpdateListener) this).getRecipeBookComponent());
+        NativeCuriosRecipeBook.hideLocally(((RecipeUpdateListener) this).getRecipeBookComponent());
     }
 
-    @Inject(method = "init", at = @At("RETURN"), remap = true, require = 1)
-    private void journal$hideBookButton(CallbackInfo ci) {
-        NativeCuriosRecipeBook.suppressNativeButton((Screen) (Object) this);
+    // The pinned Curios init methods each construct exactly one ImageButton: the native recipe-book toggle.
+    @Redirect(method = "init", at = @At(value = "NEW", target = "(IIIIIIILnet/minecraft/resources/ResourceLocation;Lnet/minecraft/client/gui/components/Button$OnPress;)Lnet/minecraft/client/gui/components/ImageButton;", remap = true), remap = true, require = 1, allow = 1)
+    private ImageButton journal$hideBookButton(int x, int y, int width, int height, int u, int v, int hoverOffset,
+                                               ResourceLocation texture, Button.OnPress action) {
+        return NativeCuriosRecipeBook.hideNativeButton(new ImageButton(x, y, width, height, u, v, hoverOffset, texture, action));
     }
 
     @Redirect(method = {"lambda$init$0", "lambda$init$1"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;toggleVisibility()V", remap = true), require = 1)
     private void journal$blockBookOpening(RecipeBookComponent book) {
-        NativeCuriosRecipeBook.closeIfVisible(book);
+        NativeCuriosRecipeBook.hideLocally(book);
     }
 
-    @Inject(method = "containerTick", at = @At("RETURN"), remap = true, require = 1, allow = 1)
-    private void journal$keepBookClosedAfterTick(CallbackInfo ci) {
-        journal$refreshIfReopened();
+    @Redirect(method = "containerTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/recipebook/RecipeBookComponent;tick()V", remap = true), remap = true, require = 1, allow = 1)
+    private void journal$keepBookClosedDuringTick(RecipeBookComponent book) {
+        // Vanilla tick would mirror the global preference and use setVisible (including a packet).
+        NativeCuriosRecipeBook.hideLocally(book);
     }
 
     @Inject(method = "render", at = @At("HEAD"), remap = true, require = 1, allow = 1)
     private void journal$keepBookClosedBeforeRender(CallbackInfo ci) {
-        journal$refreshIfReopened();
-    }
-
-    @Unique
-    private void journal$refreshIfReopened() {
-        Screen screen = (Screen) (Object) this;
-        if (NativeCuriosRecipeBook.closeIfVisible(((RecipeUpdateListener) this).getRecipeBookComponent())) {
-            // The public native init path clears/rebuilds widgets and emits normal Init events.
-            // Closing first prevents recursion and lets Curios own all placement calculations.
-            screen.init(Minecraft.getInstance(), screen.width, screen.height);
-        }
-        NativeCuriosRecipeBook.suppressNativeButton(screen);
+        NativeCuriosRecipeBook.hideLocally(((RecipeUpdateListener) this).getRecipeBookComponent());
     }
 }

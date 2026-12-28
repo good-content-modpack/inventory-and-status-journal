@@ -16,13 +16,16 @@ public record JournalPanelLayout(boolean supported, int minimumWidth, int minimu
     public static final int GAP = 8, RECORD_MIN = 112, EMI_MIN = 96, MAX = 300;
     public static JournalPanelLayout fit(int width, int height, int nativeLeft, int nativeRight, int nativeBottom) {
         int occupied = nativeRight - nativeLeft;
-        int requiredWidth = occupied + RECORD_MIN + EMI_MIN + 4 * GAP;
+        // Vanilla centers using integer division. Preserve the native layout's signed offset,
+        // then solve the two margins with floor (left) and ceil (right) spare pixels.
+        int offset = nativeLeft - Math.floorDiv(width - occupied, 2);
+        int needLeft = RECORD_MIN + 2 * GAP - offset;
+        int needRight = EMI_MIN + 2 * GAP + offset;
+        int requiredWidth = occupied + Math.max(2 * needLeft, 2 * needRight - 1);
         int requiredHeight = Math.max(216, nativeBottom + GAP);
         int recordWidth = Math.min(MAX, nativeLeft - 2 * GAP);
         int emiWidth = Math.min(MAX, width - nativeRight - 2 * GAP);
         boolean supported = recordWidth >= RECORD_MIN && emiWidth >= EMI_MIN && height >= requiredHeight;
-        // An off-centre native menu may need more room than a centred menu of the same size.
-        requiredWidth = Math.max(requiredWidth, width + 2 * Math.max(Math.max(0, RECORD_MIN - recordWidth), Math.max(0, EMI_MIN - emiWidth)));
         return new JournalPanelLayout(supported, requiredWidth, requiredHeight,
             // Keep the outer edges fixed even when panel widths hit MAX on wide screens.
             new Box(GAP, GAP, Math.max(0, recordWidth), Math.max(0, height - 2 * GAP)),

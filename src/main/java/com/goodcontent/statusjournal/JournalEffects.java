@@ -15,19 +15,26 @@ import java.util.List;
 
 /** Essential, read-only native-effect presentation. Separate backpacks never enter this host. */
 final class JournalEffects {
-    record View(List<MobEffectInstance> effects, JournalEffectLayout layout) {}
-    private static int firstRow;
+    record View(List<MobEffectInstance> effects, JournalEffectLayout layout, int screenHeight) {}
+    private static int firstRow, tooltipPage;
     private static Screen subject;
     private static Object playerSubject;
-    static void clear() { firstRow = 0; subject = null; playerSubject = null; }
+    static void clear() { firstRow = 0; tooltipPage = 0; subject = null; playerSubject = null; }
     static View snapshot(Screen screen, JournalPanelLayout panels) {
         var mc = Minecraft.getInstance();
         var effects = mc.player == null ? List.<MobEffectInstance>of() : mc.player.getActiveEffects().stream()
             .filter(effect -> IClientMobEffectExtensions.of(effect).isVisibleInInventory(effect)).sorted().toList();
-        var nativeScreen = (AbstractContainerScreen<?>) screen;
         int left = panels.record().right() + JournalPanelLayout.GAP;
         int right = panels.emi().x() - JournalPanelLayout.GAP;
-        int top = NativeScreenBounds.occupiedTop(nativeScreen);
+        var layout = JournalEffectLayout.fit(screen.width, left, right, occupiedTop(screen, left, right), effects.size());
+        if (subject != screen || playerSubject != mc.player) { firstRow = 0; tooltipPage = 0; }
+        subject = screen; playerSubject = mc.player;
+        if (layout.mode() == JournalEffectLayout.Mode.ROWS)
+            firstRow = Math.max(0, Math.min(firstRow, layout.maxScroll(effects.size())));
+        return new View(effects, layout, screen.height);
+    }
+    static int occupiedTop(Screen screen, int left, int right) {
+        int top = NativeScreenBounds.occupiedTop((AbstractContainerScreen<?>) screen);
         // Recipe-book origin is independent of the native main frame; include its upper edge.
         if (screen instanceof net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener recipe
                 && recipe.getRecipeBookComponent().isVisible())
@@ -36,18 +43,20 @@ final class JournalEffects {
         for (var child : screen.children()) if (child instanceof AbstractWidget widget && widget.visible
                 && widget.getX() < right && widget.getX() + widget.getWidth() > left)
             top = Math.min(top, widget.getY());
-        var layout = JournalEffectLayout.fit(screen.width, left, right, Math.min(screen.height, top), effects.size());
-        if (subject != screen || playerSubject != mc.player) firstRow = 0;
-        subject = screen; playerSubject = mc.player;
-        if (layout.mode() == JournalEffectLayout.Mode.ROWS)
-            firstRow = Math.max(0, Math.min(firstRow, layout.maxScroll(effects.size())));
-        return new View(effects, layout);
+        return Math.min(screen.height, top);
     }
     static boolean scroll(View view, double x, double y, double amount) {
-        if (!contains(view, x, y)) return false;
-        if (view.layout().mode() == JournalEffectLayout.Mode.ROWS)
-            firstRow = Math.max(0, Math.min(view.layout().maxScroll(view.effects().size()), firstRow - (int) Math.signum(amount)));
-        return true; // Compact/diagnostic surfaces also must not leak scrolling to native controls.
+        if (!contains(view, x, y) || amount == 0) return false;
+        if (view.layout().mode() == JournalEffectLayout.Mode.ROWS) {
+            int max = view.layout().maxScroll(view.effects().size());
+            if (max == 0) return false;
+            int before = firstRow;
+            firstRow = Math.max(0, Math.min(max, firstRow - (int) Math.signum(amount)));
+            return firstRow != before;
+        }
+        if (view.layout().mode() == JournalEffectLayout.Mode.UNSUPPORTED) return pageBy(view, 0, 1, amount);
+        int icon = ((int) (x - view.layout().box().x())) / JournalEffectLayout.ICON;
+        return icon >= iconCount(view) && pageBy(view, iconCount(view), 0, amount);
     }
     static boolean contains(View view, double x, double y) {
         return view.layout().mode() != JournalEffectLayout.Mode.EMPTY && view.layout().box().contains(x, y);
@@ -112,17 +121,34 @@ final class JournalEffects {
         } else if (layout.mode() == JournalEffectLayout.Mode.ICONS) {
             int index = (x - box.x()) / JournalEffectLayout.ICON, shown = iconCount(view);
             if (index < shown) describe(lines, view.effects().get(index));
-            else if (index == shown) for (int i = shown; i < view.effects().size(); i++) describe(lines, view.effects().get(i));
+            else if (index == shown) appendPage(lines, view, shown);
         } else {
             lines.add(Component.translatable("journal.status_journal.effects_no_room"));
-            for (var effect : view.effects()) describe(lines, effect);
+            appendPage(lines, view, 0);
         }
         if (!lines.isEmpty()) g.renderComponentTooltip(Minecraft.getInstance().font, lines, x, y);
     }
-    static void tooltipAll(GuiGraphics g, View view, int x, int y) {
-        List<Component> lines = new ArrayList<>();
-        for (var effect : view.effects()) describe(lines, effect);
+    static void tooltipAll(GuiGraphics g, View view, int x, int y, List<Component> header) {
+        List<Component> lines = new ArrayList<>(header);
+        appendPage(lines, view, 0);
         if (!lines.isEmpty()) g.renderComponentTooltip(Minecraft.getInstance().font, lines, x, y);
+    }
+    static boolean scrollAll(View view, int headerSize, double amount) { return pageBy(view, 0, headerSize, amount); }
+    private static boolean pageBy(View view, int start, int headerSize, double amount) {
+        if (amount == 0) return false;
+        var page = page(view, start, headerSize, tooltipPage);
+        if (page.count() <= 1) return false;
+        tooltipPage = page(view, start, headerSize, page.index() - (int) Math.signum(amount)).index();
+        return tooltipPage != page.index();
+    }
+    private static void appendPage(List<Component> lines, View view, int start) {
+        var page = page(view, start, lines.size(), tooltipPage);
+        for (int i = page.from(); i < page.to(); i++) describe(lines, view.effects().get(start + i));
+        if (page.count() > 1) lines.add(Component.translatable("journal.status_journal.effect_pages", page.index() + 1, page.count()));
+    }
+    private static EffectTooltipPage page(View view, int start, int headerSize, int requested) {
+        return EffectTooltipPage.select(view.effects().size() - start, requested, view.screenHeight(),
+                Minecraft.getInstance().font.lineHeight, headerSize);
     }
     private static void describe(List<Component> lines, MobEffectInstance effect) {
         lines.add(name(effect).copy().append(" — ").append(MobEffectUtil.formatDuration(effect, 1)));

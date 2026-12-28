@@ -41,6 +41,19 @@ class PersistentJournalPanelsTest {
         assertFalse(small.supported()); assertEquals(432,small.minimumWidth());
         assertFalse(JournalPanelLayout.fit(432,150,128,304,203).supported());
     }
+    @Test void minimumUsesCenteredParityInsteadOfCurrentWidthAndCarriesNativeMode() throws Exception {
+        var shortView = JournalPanelLayout.fit(640, 200, 232, 408, 183);
+        assertFalse(shortView.supported());
+        assertEquals(432, shortView.minimumWidth());
+        assertEquals(216, shortView.minimumHeight());
+        assertEquals(432, JournalPanelLayout.fit(431, 240, 127, 303, 183).minimumWidth());
+        assertEquals(435, JournalPanelLayout.fit(435, 240, 147, 323, 183).minimumWidth()); // Right side limits this offset.
+        var oneColumn = JournalPanelLayout.fit(726, 240, 275, 451, 203);
+        var twoColumns = JournalPanelLayout.fit(728, 240, 276, 452, 203);
+        assertEquals(259, oneColumn.record().width()); assertTrue(oneColumn.narrow());
+        assertEquals(260, twoColumns.record().width()); assertFalse(twoColumns.narrow());
+        assertTrue(source("JournalClient.java").contains("emi.width(), panels.narrow())"));
+    }
     @Test void snapshotIsMemoizedAndForegroundAndFallbackShareDrawMarker() {
         var frame=new JournalPanelFrame(); var calls=new AtomicInteger();
         var first=frame.snapshot(()->{calls.incrementAndGet();return JournalPanelLayout.fit(1147,480,485,661,323);});
@@ -71,14 +84,15 @@ class PersistentJournalPanelsTest {
     }
     @Test void belowFitNoticeIsReadableInForegroundAndNamesActualMenuAndDimensions() throws Exception {
         String client=source("JournalClient.java");
-        String notice=client.substring(client.indexOf("private static void renderUnsupportedNotice"),client.indexOf("public static void renderPersistentPanels"));
-        assertTrue(notice.contains("if (!owned(screen)) return"));
-        assertTrue(notice.contains("if (layout.supported()) return"));
-        assertTrue(notice.contains("screen.getTitle().getString()"));
-        assertTrue(notice.contains("screen.getClass().getSimpleName()"));
+        String notice=client.substring(client.indexOf("private static JournalPanelLayout.Box noticeBox"),client.indexOf("public static void renderPersistentPanels"));
+        assertTrue(notice.contains("if (!owned(screen) || snapshot(screen).supported()) return"));
+        assertTrue(notice.contains("JournalNoticeLayout.fit(screen.width, JournalEffects.occupiedTop"));
+        assertTrue(notice.contains("screen.getTitle()"));
         assertTrue(notice.contains("layout.minimumWidth()"));
         assertTrue(notice.contains("layout.minimumHeight()"));
-        assertTrue(notice.contains("font.split"));
+        assertTrue(notice.contains("font.plainSubstrByWidth(title, box.width()-12)"));
+        assertTrue(notice.contains("JournalEffects.tooltipAll(graphics, view, mouseX, mouseY, noticeDetails(screen))"));
+        assertTrue(client.contains("screen.getClass().getSimpleName()"));
         assertTrue(notice.contains("panel(graphics"));
         assertTrue(notice.contains("translate(0, 0, 600)"));
         assertTrue(notice.contains("finally { graphics.pose().popPose(); }"));

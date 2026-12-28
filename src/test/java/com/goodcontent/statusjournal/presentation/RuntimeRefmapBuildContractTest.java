@@ -26,10 +26,16 @@ final class RuntimeRefmapBuildContractTest {
         assertTrue(gate.contains("types.keys == expected.keys.map"));
         assertTrue(gate.contains("mappings.keys == selectors.keys"));
         assertTrue(gate.contains("data[\"searge\"]"));
-        assertTrue(gate.contains("if (mapped.startsWith(\"L\")) mapped.substringAfter(';') else mapped"));
+        assertTrue(gate.contains("check(mapped == exactReference)"));
+        assertTrue(gate.contains("contentEquals(generatedRefmap.get().asFile.readBytes())"));
+        assertTrue(gate.contains("requireSide(\"mixins\", common) + requireSide(\"client\", expected.keys - common) + requireSide(\"server\", emptySet())"));
         assertTrue(gate.contains("NativeCuriosRecipeBookMixin") && gate.contains("NativeCuriosPolymorphMixin"));
-        assertTrue(gate.contains("m_280312_") && gate.contains("m_100369_"));
+        assertTrue(gate.contains("Lnet/minecraft/client/gui/GuiGraphics;m_280312_") && gate.contains("f_170041_:Z"));
+        assertTrue(gate.contains("Lnet/minecraft/world/item/crafting/RecipeManager;m_44015_("));
         assertFalse(gate.contains("dependsOn(stageRuntimeJar)"));
-        assertTrue(stage.contains("dependsOn(verifyRuntimeRefmap)"));
+        assertTrue(stage.contains("dependsOn(verifyRuntimeRefmap, verifyNativeBoundary)"));
+        assertTrue(stage.contains("archiveFileName.map"));
+        assertTrue(build.contains("annotations == 1 && actual.size == expected.size && actual.toSet() == expected"));
+        assertTrue(build.contains("inputs.files(layout.buildDirectory.file(\"reobfJar/output.jar\"), layout.projectDirectory.file(\"build.gradle.kts\"))"));
     }
 }
